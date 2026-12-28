@@ -67,22 +67,6 @@ anything except the private home-size network it is joined to. Decoy ports can s
 - Your WiFi password is saved **encrypted**, with a key made from numbers inside that one chip, so a copy of the flash alone does not reveal it. Someone who has the pet itself
   and the know-how can still recover it, so use a guest or lab network. The network name and phone-alert address are not encrypted. The network must be WPA2 or better.
 
-## What already exists
-
-Checked on 25 Dec 2026 with MakerWorld's own search. Printables was only covered through web search, because its own
-search showed a bot check. **This is a busy category, not an empty gap.**
-
-| Project | How it differs |
-|---|---|
-| [TamaFi](https://github.com/cifertech/TamaFi), the inspiration, README read 26 Dec 2026 | Custom PCB with motion sensor, microphone, speaker and lights. It also only listens, with no attacks, and its mood shows deauth and probe activity. Its README lists no checkup, tracker alerts, lessons or minigames |
-| [nyanBOX](https://github.com/jasonthomashorn/nyanBOX) | Many detectors including trackers and Flippers, with levels. No pet to look after, and it includes attack tools |
-| Pwnagotchi and [Minigotchi](https://github.com/dj1ch/minigotchi) | Built around attacking or capturing WiFi. Minigotchi is archived |
-| [Netgotchi](https://cnx-software.com/2024/08/24/esp8266-powered-netgotchi-network-security-scanner-aims-to-protect-your-home-network) | Closest in purpose: scans the home network and has a honeypot. USB powered, small OLED |
-| [NicoGotchi](https://hackaday.io/project/206896-nicogotchi) | Passive, on an e-paper board. No case mentioned |
-
-We found no defence-only pet that combines guarding, tracker watch, checkups and training.
-That is a claim about what we could search, not proof that none exists. TamaFi is by CiferTech (MIT license). None of its code or art is used here.
-
 # Breadboard prototype
 
 For any ESP32-S3 board with **R8** memory (8 MB of PSRAM), a small screen and three buttons. It runs the whole pet from a USB cable: no battery, case or soldering to the board.

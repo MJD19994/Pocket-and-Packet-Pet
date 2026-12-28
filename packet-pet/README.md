@@ -180,7 +180,7 @@ For a printer with one color, use the three files in [`One-color buttons`](case/
 # Flash it
 
 You need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable. The T-Display-S3 build has been flashed this way.
-The pioarduino IDE extension is an alternative, but [do not install both](https://community.platformio.org/t/confusion-about-which-extension-to-install-platformio-or-pioarduino-or-both/54190).
+The pioarduino IDE extension is an alternative, but do not install both.
 
 1. Download this repo with Git, or with **Code > Download ZIP** and unpack it. Keep all of it, because the firmware also uses the `shared` folder. Open `packet-pet/firmware` in VS Code.
 2. In a PlatformIO terminal run `pio run -e tdisplay_s3 -t upload`. Expected ending: `[SUCCESS]`.

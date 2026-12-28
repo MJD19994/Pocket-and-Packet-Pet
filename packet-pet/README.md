@@ -208,5 +208,3 @@ The `packet_pcb` build is for that board only. Do not flash it to a T-Display-S3
 # Built with
 
 pioarduino 61.04.00 (Arduino-ESP32 core 4.0.0) and LovyanGFX 1.3.2, which PlatformIO fetches by itself. Their licenses are in [THIRD_PARTY.md](../THIRD_PARTY.md).
-
-To repeat the main PC test: `cd firmware/test`, then `g++ -std=c++17 -O2 -I../src -I../../../shared test_logic.cpp -o t && ./t`.

@@ -27,8 +27,7 @@ It comes in two versions with the same pet, rules and games:
 
 </details>
 
-**Status: beta. Neither version has been confirmed on a real board yet.** Both compile. The rules, which both share, passed 224 million checks on a PC. A
-second test mashed the buttons through every color screen without a fault. The pictures are drawn by the real firmware code on a PC.
+**Status: beta. Neither version has been confirmed on a real board yet.** Both compile and pass their tests on a PC. The pictures are drawn by the real firmware code on a PC.
 
 # What it can do
 
@@ -98,18 +97,14 @@ minutes for the egg to hatch.
 
 - The press that wakes a dim or dark screen does nothing else.
 - The screen lights up by itself when the pet calls or grows up, and for the alarm and focus timer.
-- Plugged into a computer, the screen still goes off, but the chip stays awake so the serial monitor keeps working.
 - The picture is upright with the USB socket on the right, as in the printed case. To turn it over, change `SCREEN_ROTATION` in `config.h` from 1 to 3. Brightness and times are there too.
 - To put Packet Pet back, run `pio run -e tdisplay_s3 -t upload` in `packet-pet/firmware`.
 
 # Pocket Pet Lite (black and white)
 
-The egg-shaped case is 66 x 82 x 17.4 mm.
-
 ![screens](docs/screens.png)
 
-**Nobody has built Lite yet.** The firmware compiles and passed the PC tests, including three simulated years, random button mashing, damaged save data and
-garbage radio messages. The case was only checked in software, so the pictures are renders.
+**Nobody has built Lite yet.** The firmware compiles and passes its tests on a PC. The case was only checked in software, so the pictures are renders.
 
 Its sibling is [Packet Pet](../packet-pet/README.md), for security people. The two are made to visit each other.
 
@@ -190,7 +185,6 @@ The pioarduino IDE extension is an alternative, but do not install both.
 
 - Without a clock chip it asks for the time after each power-off. The pet itself is always saved.
 - It only charges with the slide switch **on**.
-- Battery life is a **calculation, not a measurement**: roughly 3 to 4 weeks per charge.
 - **Backup:** in the serial monitor type `save` and keep the line it prints. Paste that line back to restore the pet.
 
 # Planned: custom boards
@@ -201,6 +195,3 @@ Custom circuit boards for Pocket Pet are a **future plan, and untested**. None h
 
 pioarduino 61.04.00 (Arduino-ESP32 core 4.0.0). Lite's display driver is included. The color version uses LovyanGFX 1.3.2, which PlatformIO fetches by itself. The small font
 is from Adafruit GFX. Their licenses are in [THIRD_PARTY.md](../THIRD_PARTY.md).
-
-To repeat the PC test: `cd firmware/test`, then
-`g++ -std=c++17 -O2 -I../src -I../../../shared test_core.cpp -o t && ./t`. Do the same with `test_colour.cpp` for the color screens.

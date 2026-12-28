@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play with Packet Pet or Pocket Pet</title>
+<meta name="description" content="Try Packet Pet and Pocket Pet in your browser before you build one. It runs the pets' own code, with made-up networks and alerts.">
+<style>
+:root { color-scheme: dark; --bg: #17152b; --panel: #221f3d; --line: #3a3660; --text: #f1eefc; --soft: #b9b3da; --mint: #5fe0bb; --red: #ff6b6b; --gold: #ffc857; --own: var(--red); --case: #c9323c; --edge: #8f1f2b; --key: #d8434c; --letter: #f4eef0; }
+body.pocket { --own: var(--mint); --case: #3fb795; --edge: #237a63; --key: #e9e4e1; --letter: #24443b; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 0 20px 56px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 28px 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0 0 10px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+a { color: var(--mint); }
+.lead, .soft { color: var(--soft); }
+.made-up { border-left: 4px solid var(--gold); padding: 2px 0 2px 14px; margin: 14px 0 0; }
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.pick { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; }
+.pick button { background: none; border: 2px solid var(--line); border-radius: 12px; padding: 8px 18px; font-weight: 650; }
+.pick button[aria-pressed=true] { border-color: var(--own); background: color-mix(in srgb, var(--own) 16%, var(--panel)); }
+.stage { display: grid; grid-template-columns: minmax(0, 620px) minmax(300px, 1fr); gap: 32px; align-items: start; margin-top: 18px; }
+.left { position: sticky; top: 14px; }
+.device { position: relative; width: 100%; aspect-ratio: 720 / 610; container-type: inline-size; user-select: none; -webkit-user-select: none; }
+.device svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.device canvas { position: absolute; left: 13.2%; top: 22.6%; width: 73.6%; height: auto; aspect-ratio: 320 / 170; background: #000; border-radius: 3px; }
+.keys button { position: absolute; top: 74.5%; width: 14%; aspect-ratio: 1; border-radius: 50%; border: 0; background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--key) 82%, white), var(--key) 62%); color: var(--letter); font-size: 7.6cqw; line-height: 1; font-weight: 800; box-shadow: 0 .9cqw 0 var(--edge), 0 0 0 .5cqw color-mix(in srgb, var(--edge) 75%, black); touch-action: none; padding: 0; }
+.keys button.down { transform: translateY(.6cqw); box-shadow: 0 .3cqw 0 var(--edge), 0 0 0 .5cqw color-mix(in srgb, var(--edge) 75%, black); }
+#k0 { left: 20%; } #k1 { left: 43%; } #k2 { left: 66%; }
+.hint { min-height: 104px; margin-top: 12px; }
+.hint p { margin: 0 0 8px; }
+.under { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; color: var(--soft); font-size: 14px; }
+.main { background: var(--own); color: #1d1020; border: 0; border-radius: 12px; padding: 9px 18px; font-weight: 650; }
+.plain { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
+.plain:hover { border-color: var(--own); }
+label { display: block; } input[type=range] { width: min(100%, 360px); accent-color: var(--own); display: block; margin-top: 6px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+.panel h3 { font-size: 14px; color: var(--soft); font-weight: 600; margin: 14px 0 8px; } .panel h3:first-of-type { margin-top: 0; }
+.list { display: grid; gap: 8px; } .list button { text-align: left; width: 100%; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+select { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.hint #note { color: var(--gold); margin: 0 0 4px; } #note:empty { display: none; }
+footer { margin-top: 28px; color: var(--soft); font-size: 14px; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); gap: 18px; } .left { position: static; } h1 { font-size: 25px; margin-top: 20px; } main { padding: 0 14px 40px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Play with a pet before you build one</h1>
+<p class="lead">This is the pets' own firmware code, running in your browser instead of on a board.</p>
+<p class="made-up"><strong>Every network, device and alert here is made up.</strong> A web page can't scan WiFi or Bluetooth, so nothing around you is scanned and nothing is sent.</p>
+
+<div class="pick" role="group" aria-label="Which pet">
+<button type="button" id="pick-packet" aria-pressed="true">Packet Pet</button>
+<button type="button" id="pick-pocket" aria-pressed="false">Pocket Pet</button>
+</div>
+<noscript><p>The demo needs JavaScript.</p></noscript>
+
+<div class="stage">
+<div class="left">
+<div class="device">
+<svg viewBox="0 0 720 610" aria-hidden="true">
+<g fill="var(--edge)"><circle cx="172" cy="82" r="74"/><circle cx="548" cy="82" r="74"/><rect x="10" y="74" width="700" height="532" rx="84"/></g>
+<g fill="var(--case)"><circle cx="172" cy="76" r="72"/><circle cx="548" cy="76" r="72"/><rect x="12" y="70" width="696" height="526" rx="82"/></g>
+<circle cx="172" cy="52" r="17" fill="#17152b"/>
+<rect x="78" y="121" width="564" height="315" rx="12" fill="var(--edge)"/><rect x="90" y="133" width="540" height="291" rx="6" fill="#05060a"/>
+<g fill="var(--edge)"><circle cx="62" cy="470" r="8"/><circle cx="62" cy="502" r="8"/><circle cx="62" cy="534" r="8"/><circle cx="658" cy="470" r="8"/><circle cx="658" cy="502" r="8"/><circle cx="658" cy="534" r="8"/></g>
+</svg>
+<canvas id="screen" width="1280" height="680" role="img" aria-label="The pet's screen"></canvas>
+<div class="keys"><button type="button" id="k0" aria-label="A, next">A</button><button type="button" id="k1" aria-label="B, choose">B</button><button type="button" id="k2" aria-label="C, back">C</button></div>
+</div>
+<div class="hint">
+<p id="note" role="status"></p>
+<p id="hint">Loading the pet...</p>
+<button type="button" id="hint-button" class="main" hidden></button>
+<label id="walk" hidden>Walk around<input id="near" type="range" min="0" max="100" value="20" aria-label="How close you are to the signal"></label>
+</div>
+<div class="under"><span id="keyboard">Keyboard: A, B and C</span><button type="button" id="sound" class="plain" aria-pressed="true">Sound: on</button></div>
+</div>
+
+<div>
+<section class="panel" id="packet-panel">
+<h2>Make something happen</h2>
+<h3>In the air</h3>
+<div class="list">
+<button type="button" class="plain" data-trouble="0">Kick everyone off my WiFi</button>
+<button type="button" class="plain" data-trouble="1">Set up a fake copy of my WiFi</button>
+<button type="button" class="plain" data-trouble="2">Switch on a box that answers to every name</button>
+<button type="button" class="plain" data-trouble="3">Flood the air with fake networks</button>
+<button type="button" class="plain" data-trouble="4">Let a Pwnagotchi walk past</button>
+</div>
+<h3>On my own network</h3>
+<div class="list">
+<button type="button" class="plain" data-trouble="5">Connect a device it has never seen</button>
+<button type="button" class="plain" data-trouble="6">Poke one of its decoy ports</button>
+<button type="button" class="plain" data-trouble="7">Swap the router's address</button>
+</div>
+<h3>In my bag</h3>
+<div class="list">
+<button type="button" class="plain" data-trouble="8">Carry a hidden tracker around for a while</button>
+<button type="button" class="plain" data-trouble="9">Sit next to a Flipper Zero</button>
+</div>
+<h3 id="place">At home</h3>
+<button type="button" class="plain" id="go">Walk somewhere else</button>
+</section>
+
+<section class="panel">
+<h2>Skip ahead</h2>
+<div class="row"><button type="button" class="plain" data-skip="5">5 minutes</button><button type="button" class="plain" data-skip="60">1 hour</button><button type="button" class="plain" data-skip="480">8 hours</button></div>
+</section>
+<section class="panel">
+<h2><label for="age">Meet it at another age</label></h2>
+<select id="age"></select>
+<p class="soft" style="margin: 10px 0 0; font-size: 14px">This replaces the pet you have here.</p>
+</section>
+</div>
+</div>
+
+<footer>
+<p><a href="https://github.com/MJD19994/Pocket-and-Packet-Pet">Parts, wiring, cases and source code</a> &nbsp;·&nbsp; <a href="https://mjd19994.github.io/Pocket-and-Packet-Pet/">Install a pet on a board</a> &nbsp;·&nbsp; <a href="https://github.com/MJD19994/Pocket-and-Packet-Pet/blob/main/THIRD_PARTY.md">Licenses of other people's work</a></p>
+<p>Your demo pet is remembered in this browser only, and time stands still while the page is closed. On a real board it keeps going.</p>
+</footer>
+</main>
+<script src="packet.js"></script>
+<script src="pocket.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

@@ -11,3 +11,6 @@
 # Made by flasher/pack.py
 flasher/dist/
 __pycache__/
+
+# Made by demo/build.py
+demo/dist/

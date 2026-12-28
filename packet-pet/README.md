@@ -8,7 +8,7 @@ your own network for risky open services, and trains you. What you do most decid
 *3D render of the case. The screen shows real firmware graphics with made-up data.*
 
 It runs on a LilyGO T-Display-S3, a ready-made board with a color screen, in a printed case of 72 x 62.5 x 27.4 mm. It shows alerts, beeps, and can send
-alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 board you already have, go to [Breadboard prototype](#breadboard-prototype).
+alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 board you already have, go to [Breadboard prototype](#breadboard-prototype-optional).
 
 <p align="center"><img src="docs/packet_pet_screens.gif" width="480" alt="Packet Pet's screens, one after another"></p>
 
@@ -22,13 +22,12 @@ alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 b
 
 **Status: beta, and still being tested.**
 
-- **Firmware:** runs on a T-Display-S3, and the start screen and menu have been seen working. The alerts and the checkup have not been confirmed on a real board yet.
-  **The new WiFi setup has not run on a real board either:** the network scan, saving from a phone and the encrypted password were only tested on a PC and in an emulator.
-  Radio message reading, alerts, tracker logic, address limits, quizzes and growing up passed 4.4 million checks on a PC,
-  including damaged and random radio frames. The screens above are drawn by the real firmware code on a PC, with made-up networks. **No alert has been checked against real radio traffic.**
-- **Breadboard version:** compiles, and has not been run on a real board.
-- **Case:** an earlier version has been printed. The version described here, with a deeper back, keyed buttons and a paper-clip hole, has not been
-  test-printed yet. The pictures of it are renders.
+- **Works:** the firmware runs on a T-Display-S3, and the start screen and menu have been seen working.
+- **Not tested on a real board yet:** the new WiFi setup, the checkup and the alerts. No alert has been checked against real radio traffic.
+- **Breadboard version:** compiles, but has not been run on a real board.
+- **Case:** an earlier version has been printed. This version, v0.3, has not been test-printed yet, and the pictures of it are renders.
+
+The screens shown here are drawn by the real firmware code on a PC, with made-up data.
 
 Its sibling is [Pocket Pet](../pocket-pet/README.md), the everyday version. The two are made to visit each other.
 
@@ -59,61 +58,12 @@ anything except the private home-size network it is joined to. Decoy ports can s
 
 - 2.4 GHz only. It cannot see 5 or 6 GHz networks, and may miss channels 12 and 13. On guard it hears only the channel your WiFi uses.
 - An alert tells you something is happening, not who is doing it. The alert levels are first guesses and will need tuning.
-- **Tag watch is a helper, not protection.** It knows some AirTag-style, Google, Samsung and Tile trackers by their public formats
-  ([draft standard](https://datatracker.ietf.org/doc/html/draft-ledvina-apple-google-unwanted-trackers-01), [Google](https://developers.google.com/nearby/fast-pair/specifications/extensions/fmdn)),
+- **Tag watch is a helper, not protection.** It knows some AirTag-style, Google, Samsung and Tile trackers,
   and trackers change address, so it can miss one. If you think someone is tracking you, use your phone's own tracker alerts too.
 - Checkup only sees whether a service answers. It is not a vulnerability scan.
 - **Phone alerts leave your house.** They go to the web address you enter, such as ntfy.sh, and anyone who knows that address can read them. They include network names. Off unless you set it.
 - Your WiFi password is saved **encrypted**, with a key made from numbers inside that one chip, so a copy of the flash alone does not reveal it. Someone who has the pet itself
   and the know-how can still recover it, so use a guest or lab network. The network name and phone-alert address are not encrypted. The network must be WPA2 or better.
-
-# Breadboard prototype
-
-For any ESP32-S3 board with **R8** memory (8 MB of PSRAM), a small screen and three buttons. It runs the whole pet from a USB cable: no battery, case or soldering to the board.
-
-**If your board already has a 1.9" screen on it and says T-Display-S3, skip this.** That board is an S3 R8 too, so go straight to [Build it](#build-it).
-
-| Part | Notes |
-|---|---|
-| ESP32-S3 board with R8 memory | N8R8 or N16R8 both work. It needs pins 4 to 13 free |
-| 1.9" SPI screen, ST7789, 170 x 320 | [Waveshare's](https://www.waveshare.com/1.9inch-lcd-module.htm) is $11.99. Its pictures fill the screen exactly |
-| 3x tact switch, passive piezo buzzer, 220 ohm resistor | The buzzer is optional |
-| Breadboard and jumper wires | Keep the screen's wires short, about 10 cm |
-
-A 2.0 to 2.8" screen of 240 x 320 also works, with black bars above and below. Set `SCREEN_KIND` in `config.h` to 2 for ST7789 or 3 for ILI9341.
-A small one-color OLED will not work: the menus need 320 x 170.
-
-![breadboard wiring](docs/breadboard_wiring.png)
-
-| Board pin | To |
-|---|---|
-| 4, 5, 6 | buttons A, B, C (other legs to GND) |
-| 7 | 220 ohm, then buzzer (other leg to GND) |
-| 8, 9, 10 | screen RES (or RST), DC, CS |
-| 11, 12 | screen SDA (or DIN), SCL (or CLK) |
-| 13 | screen BLK (or BL), the backlight |
-| 3V3, GND | screen VCC, GND |
-
-These follow [Espressif's pin list](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html) for the DevKitC-1. If your board has a different layout, change the numbers at the top of `config.h`.
-
-**Flash it.** In `packet-pet/firmware` run `pio run -e breadboard_s3 -t upload`. Expected ending: `[SUCCESS]`. If the board is not found, hold BOOT, tap RESET, let go and try again.
-
-**Test the wiring.** Hold A while you tap RESET.
-
-![wiring test](docs/wiring_test.png)
-
-| What you see | What to do |
-|---|---|
-| Nothing, backlight off | Check VCC, GND and pin 13 |
-| Backlight on, no picture | Check pins 8 to 12. The names SCL and SDA are easy to swap |
-| Red and blue swapped | In `main.cpp`, in the block for a screen on SPI, change `p.rgb_order = false` to `true` |
-| Colors look like a negative | In the same place, change `p.invert` to the opposite |
-| White frame cut off or shifted | The screen is not 170 x 320, or needs another `SCREEN_KIND` |
-| Specks or tearing | Shorten the wires, or lower `SCREEN_HZ` in `config.h` |
-| Extra memory shows 0 MB | It is not an R8 board. It may run, but short of memory |
-
-**Different from the finished pet:** it stays awake because it is always on USB, shows no battery level, and pauses when unplugged. It saves its progress. Everything else is the same code.
-Messages come out of both USB sockets if your board has two. Type `test` in the serial monitor for the wiring test.
 
 # Build it
 
@@ -148,6 +98,8 @@ meter. Many ready-made batteries are wired the other way round, and that destroy
 
 The files are in [`case`](case). Print one of each part. **This version, v0.3, has not been test-printed yet.** The color [Pocket Pet](../pocket-pet/README.md) uses the same case.
 
+**Before printing, measure your battery and slide switch.** Their sizes came from shop listings, so yours may differ.
+
 | Part | Print | Good to know |
 |---|---|---|
 | Head front | Face down | Has the button notches and the BOOT hole |
@@ -175,8 +127,6 @@ For a printer with one color, use the three files in [`One-color buttons`](case/
 4. In the back, fit the slide switch, buzzer and battery. Put thin foam between the battery and the board.
 5. Plug in the battery, fold the wires in and close with 4x M2.5 x 16 from behind.
 
-**Check before printing.** The battery's size and the slide switch came from listings, not a manufacturer's 3D model, so measure yours first.
-
 # Flash it
 
 You need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable. The T-Display-S3 build has been flashed this way.
@@ -198,15 +148,62 @@ The pioarduino IDE extension is an alternative, but do not install both.
 **Good to know**
 
 - If the picture is upside down, change `SCREEN_ROTATION` in `config.h` (3 to 1, or 1 to 3). The T-Display-S3 build is set to 1, which is upright in the printed case with the USB socket on the right.
-- Updating with the steps above is meant to keep your pet and WiFi. Writing `firmware.factory.bin` at 0x0 erases both, and going back to an older version needs WiFi set up again.
+- Updating with the steps above is meant to keep your pet and WiFi.
 - The screen sleeps after 2.5 minutes unless it is scouting, on guard or on USB.
 - It only charges with the slide switch **on**.
 - In the serial monitor, `log` and `report` print the alert log and last checkup. `save` prints a backup line that you can paste back.
 
+# Breadboard prototype (optional)
+
+For any ESP32-S3 board with **R8** memory (8 MB of PSRAM), a small screen and three buttons. It runs the whole pet from a USB cable: no battery, case or soldering to the board.
+
+**If your board already has a 1.9" screen on it and says T-Display-S3, skip this.** That board is an S3 R8 too, so go straight to [Build it](#build-it).
+
+| Part | Notes |
+|---|---|
+| ESP32-S3 board with R8 memory | N8R8 or N16R8 both work. It needs pins 4 to 13 free |
+| 1.9" SPI screen, ST7789, 170 x 320 | [Waveshare's](https://www.waveshare.com/1.9inch-lcd-module.htm) is $11.99. Its pictures fill the screen exactly |
+| 3x tact switch, passive piezo buzzer, 220 ohm resistor | The buzzer is optional |
+| Breadboard and jumper wires | Keep the screen's wires short, about 10 cm |
+
+A 2.0 to 2.8" screen of 240 x 320 also works, with black bars above and below. Set `SCREEN_KIND` in `config.h` to 2 for ST7789 or 3 for ILI9341.
+A small one-color OLED will not work: the menus need 320 x 170.
+
+![breadboard wiring](docs/breadboard_wiring.png)
+
+| Board pin | To |
+|---|---|
+| 4, 5, 6 | buttons A, B, C (other legs to GND) |
+| 7 | 220 ohm, then buzzer (other leg to GND) |
+| 8, 9, 10 | screen RES (or RST), DC, CS |
+| 11, 12 | screen SDA (or DIN), SCL (or CLK) |
+| 13 | screen BLK (or BL), the backlight |
+| 3V3, GND | screen VCC, GND |
+
+These pins suit the ESP32-S3-DevKitC-1. If your board has a different layout, change the numbers at the top of `config.h`.
+
+**Flash it.** Set up your PC and open the firmware as in [Flash it](#flash-it), then run `pio run -e breadboard_s3 -t upload`. Expected ending: `[SUCCESS]`. If the board is not found, hold BOOT, tap RESET, let go and try again.
+
+**Test the wiring.** Hold A while you tap RESET.
+
+![wiring test](docs/wiring_test.png)
+
+| What you see | What to do |
+|---|---|
+| Nothing, backlight off | Check VCC, GND and pin 13 |
+| Backlight on, no picture | Check pins 8 to 12. The names SCL and SDA are easy to swap |
+| Red and blue swapped | In `main.cpp`, in the block for a screen on SPI, change `p.rgb_order = false` to `true` |
+| Colors look like a negative | In the same place, change `p.invert` to the opposite |
+| White frame cut off or shifted | The screen is not 170 x 320, or needs another `SCREEN_KIND` |
+| Specks or tearing | Shorten the wires, or lower `SCREEN_HZ` in `config.h` |
+| Extra memory shows 0 MB | It is not an R8 board. It may run, but short of memory |
+
+**Different from the finished pet:** it stays awake because it is always on USB, shows no battery level, and pauses when unplugged. It saves its progress. Everything else is the same code.
+
 # Planned: a custom board
 
 A custom circuit board with the buttons, buzzer and switch already on it is a **future plan, and untested**. It has been designed, but none has been made.
-The firmware has an early build for it, `packet_pcb`, which compiles and has never run on a board. Do not use it on a T-Display-S3.
+The `packet_pcb` build is for that board only. Do not flash it to a T-Display-S3.
 
 # Built with
 

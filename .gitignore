@@ -1,0 +1,9 @@
+# Made by PlatformIO. .vscode holds paths from your own computer.
+.pio/
+.vscode/
+*.optional
+
+# Leftovers from the PC tests
+*.o
+*.pbm
+*.ppm

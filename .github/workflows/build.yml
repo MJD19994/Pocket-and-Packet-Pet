@@ -1,0 +1,44 @@
+# Checks that every version still builds and that the PC tests pass. It publishes nothing.
+name: Build and test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pocket Pet rules
+        working-directory: pocket-pet/firmware/test
+        run: g++ -std=c++17 -O2 -I../src -I../../../shared test_core.cpp -o t && ./t | tee log && grep -q ', 0 failed' log
+      - name: Pocket Pet color screens
+        working-directory: pocket-pet/firmware/test
+        run: g++ -std=c++17 -O2 -I../src -I../../../shared test_colour.cpp -o t && ./t | tee log && grep -q ', 0 failed' log
+      - name: Packet Pet logic
+        working-directory: packet-pet/firmware/test
+        run: g++ -std=c++17 -O2 -I../src -I../../../shared test_logic.cpp -o t && ./t | tee log && grep -q ', 0 failed' log
+      - name: Packet Pet password lock
+        working-directory: packet-pet/firmware/test
+        run: |
+          sudo apt-get update && sudo apt-get install -y libmbedtls-dev
+          g++ -std=c++17 -O2 -I../src test_vault.cpp -lmbedcrypto -o v && ./v | tee log && grep -q ', 0 failed' log
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pet: pocket-pet, env: tdisplay_s3 }
+          - { pet: pocket-pet, env: xiao_c3 }
+          - { pet: packet-pet, env: tdisplay_s3 }
+          - { pet: packet-pet, env: breadboard_s3 }
+          - { pet: packet-pet, env: packet_pcb }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install platformio
+      - run: pio run -d ${{ matrix.pet }}/firmware -e ${{ matrix.env }}

@@ -1,0 +1,45 @@
+// Mashes the colour build's buttons on a PC.  Build:  g++ -std=c++17 -O2 -I../src -I../../../shared test_colour.cpp -o t && ./t
+// test_core.cpp checks the rules, which both builds share. This checks that the colour screens only draw:
+// nothing may change the pet, write outside the picture, or get stuck, whatever is on screen.
+// ./t 40000 0 6  does the first six of the twelve runs only, so the runs can be shared out between processors.
+#include <cstdio>
+#include <cstdlib>
+#include "colour_app.h"
+static long checks = 0, bad = 0;
+#define CHECK(x) do { checks++; if (!(x)) { bad++; if (bad < 20) printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
+static struct { uint32_t before[64]; Paint c; uint32_t after[64]; } safe;
+static bool fenced() { for (int i = 0; i < 64; i++) if (safe.before[i] != 0xFEEDFACE || safe.after[i] != 0xFEEDFACE) return false; return true; }
+
+int main(int argc, char** argv) {
+  const long STEPS = argc > 1 ? atol(argv[1]) : 40000;
+  const int FIRST = argc > 3 ? atoi(argv[2]) : 0, LAST = argc > 3 ? atoi(argv[3]) : 12;
+  for (int i = 0; i < 64; i++) safe.before[i] = safe.after[i] = 0xFEEDFACE;
+  const int MODES = App::LEFT_HOME + 1; long modes[MODES] = {0}, stuck = 0, pictures = 0, alone = 0;
+  for (int run = FIRST; run < LAST; run++) {
+    srand(run + 1);
+    static ColourApp a; a = ColourApp(); a.begin(false, run & 1, run * 977 + 1); a.hasSteps = run & 2; uint32_t now = run == 5 ? 0xFFFFFFFFu - 2000000u : 1000, nextMin = now + 60000; if (run > 5) { a.home.w.coins = 3000; a.home.w.alarmOn = 1; } if (run > 8) { a.home.w.hats = 0x1FF; a.home.w.rooms = 63; a.home.w.room = run - 7; }
+    if (run % 6 == 5) { while (a.mode != App::LEFT_HOME && a.core.p.age < 60000) a.minute(); CHECK(a.mode == App::LEFT_HOME); }   // left alone until it packs its bags
+    int last = -1; long since = 0;
+    for (long i = 0; i < STEPS; i++) {
+      now += a.fast() ? 30 : 500; Keys k; int r = rand() % 14; k.a = r == 0 || r > 9; k.b = r == 1 || r == 2; k.c = r == 3 && (run & 2 || rand() % 3 == 0);
+      while ((int32_t)(now - nextMin) >= 0) { nextMin += 60000; for (int q = run % 3 ? 5 : 60; q--;) a.minute(); }
+      a.update(k, now); modes[a.mode]++; if (a.mode != last) { last = a.mode; since = i; } if (i - since > 20000) { stuck++; since = i; }
+      if (i % 12 == 0 || modes[a.mode] < 40) {
+        a.batteryPct = i % 101; a.lowBattery = i & 64; pet::Pet p = a.core.p; world::World w = a.home.w; int m = a.mode, t = a.tune;
+        a.draw(safe.c, i); pictures++; CHECK(fenced()); CHECK(!memcmp(&p, &a.core.p, sizeof p)); CHECK(!memcmp(&w, &a.home.w, sizeof w)); CHECK(a.mode == m && a.tune == t);
+      }
+      if (rand() % 900 == 0) { int m = a.mode; a.leftAlone(); alone++; CHECK(!a.wantVisit); CHECK(a.mode == App::MAIN || a.mode == m); CHECK(!a.fast() || a.mode == App::RINGING); }
+      if (a.wantVisit && rand() % 200 == 0) { visit::Hello h; a.portrait(h); h.kind = rand() & 1; if (rand() & 1) for (uint8_t& b : h.pic) b = rand(); if (rand() & 1) strcpy(h.name, "Oracle"); visit::seal(h); visit::Hello o; CHECK(visit::open((uint8_t*)&h, sizeof h, o)); a.met(o); }
+      a.tune = App::T_NONE;
+    }
+  }
+  CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (!modes[i]) printf("mode %d never reached\n", i); if (LAST - FIRST == 12) CHECK(modes[i] > 0); }   // a share of the runs need not see every screen
+
+  // Every creature, in every mood, coat and hat, fits its picture and leaves no missing colour.
+  for (int f = 0; f < critter::FORM_COUNT; f++) for (int m = 0; m <= critter::ANGRY; m++) for (int h = 0; h < critter::HAT_COUNT; h++) for (int q = 0; q < 4; q++) {
+    critter::Look k; k.hat = h; k.g = {(uint8_t)((f + h + m) % critter::COATS), (uint8_t)((h + q) % critter::TAILS), (uint8_t)(m % critter::CHEEKS), (uint8_t)(h % critter::BROWS)}; k.elder = h & 1;
+    const colour::Suit& s = colour::suit(f, (critter::Mood)m, q, k); int body = 0; for (auto& row : s.p) for (uint8_t v : row) { CHECK(v < colour::PARTS); body += v != colour::NIL; } CHECK(body > 40);
+  }
+  printf("%ld pictures drawn, left alone %ld times, %ld checks, %ld failed\n", pictures, alone, checks, bad);
+  return bad != 0;
+}

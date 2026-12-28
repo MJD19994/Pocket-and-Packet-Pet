@@ -1,0 +1,41 @@
+// Draws the colour build's real screens on a PC as .ppm pictures.  Build:  g++ -std=c++17 -I../src -I../../../shared screens_colour.cpp -o s && ./s <folder>
+#include <cstdio>
+#include <string>
+#include "colour_app.h"
+static Paint c; static ColourApp a; static uint32_t now = 1000; static std::string dir; static int number = 0;
+static void shot(const char* n, int tick = 1) {
+  char f0[80]; snprintf(f0, 80, "/%02d_%s.ppm", ++number, n);
+  a.draw(c, tick); FILE* f = fopen((dir + f0).c_str(), "wb"); fprintf(f, "P6\n320 170\n255\n"); static uint8_t row[Paint::W * 3];
+  for (int y = 0; y < Paint::H; y++) { for (int x = 0; x < Paint::W; x++) { Rgb p = c.b[y][x]; row[x * 3] = (p >> 11) * 255 / 31; row[x * 3 + 1] = (p >> 5 & 63) * 255 / 63; row[x * 3 + 2] = (p & 31) * 255 / 31; } fwrite(row, 1, sizeof row, f); }
+  fclose(f);
+}
+static void key(char k, int n = 1) { while (n--) { Keys q; q.a = k == 'a'; q.b = k == 'b'; q.c = k == 'c'; now += 100; a.update(q, now); } }
+static void wait(int ms) { for (int i = 0; i < ms; i += 30) { now += 30; a.update(Keys(), now); } }
+static void home() { for (int i = 0; i < 9 && a.mode != App::MAIN; i++) { key('c'); wait(400); } a.home.news = 255; key('a'); key('c'); }
+static void menu(int i) { home(); key('b'); key('a', i); key('b'); }
+static void place(int i) { home(); key('c'); key('a', i); key('b'); }
+int main(int, char** v) {
+  dir = v[1]; a.begin(false, false, 77); auto& p = a.core.p; auto& w = a.home.w; p.clock = 9 * 60 + 41; w.year = 2027; w.month = 4; w.day = 18; shot("clock"); key('c'); shot("date"); key('c'); shot("egg", 2);
+  p.g = {1, 2, 1, 0}; w.hats = 0x1ff; w.rooms = 63; w.coins = 184; w.birthM = 4; w.birthD = 2; a.hasSteps = true; w.steps = 4210; a.batteryPct = 82;
+  auto be = [&](int s, int f, int room = 0, int hat = 0) { p.stage = s; p.form = f; p.hunger = 3; p.happy = 3; p.manners = 2; p.weight = 24; p.age = 5 * 1440 + 200; w.room = room; w.hat = hat; };
+  be(pet::S_BABY, critter::BLIP); shot("baby"); be(pet::S_CHILD, critter::NUBBIN, 1); shot("child", 4); be(pet::S_TEEN, critter::SPROUT, 2); shot("teen", 6);
+  be(pet::S_ADULT, critter::FERNLING, 1, critter::BOW); home(); key('b'); shot("adult_menu");
+  for (int i = 0; i < 8; i++) w.pantry[i] = 3 - i % 3;
+  w.pantry[7] = 0; menu(0); key('a', 3); shot("feed"); p.favourite = 1; key('b'); wait(700); shot("eating"); wait(3000);
+  menu(2); shot("games"); key('b'); key('b'); wait(900); shot("game_which_way"); wait(20000);
+  auto game = [&](int g) { p.happy = 3; a.mode = App::GAMES; key('c'); menu(2); key('a', g); key('b'); };
+  game(1); wait(1050); key('b'); wait(220); shot("game_hop"); game(2); wait(1500); shot("game_catch"); game(3); wait(700); shot("game_echo"); game(4); wait(560); key('a'); shot("game_stop"); game(5); key('b'); shot("game_hilo");
+  a.mode = App::MAIN; home(); key('c'); shot("places"); key('b'); w.got[0] = 1; shot("today");
+  w.plot[0] = {1, 0, 200, 300}; w.plot[1] = {3, 0, 500, 100}; w.plot[2] = {4, 0, 900, 0}; place(1); shot("garden"); place(2); key('a', 5); shot("shop"); place(3); key('a', 7); shot("wardrobe"); place(4); key('a', 3); shot("rooms");
+  w.seen8 = 0x35; place(5); shot("album"); key('a'); shot("album_unknown"); w.badges = 0x1057; place(6); shot("badges");
+  w.tree[0] = {critter::FERNLING, 1, 2, 21}; w.tree[1] = {critter::KITTLE, 3, 0, 19}; w.tree[2] = {critter::TUSKER, 0, 1, 15}; w.tree[3] = {critter::LOPPER, 5, 3, 17}; p.hasMate = 1; p.mateForm = critter::SOOTLE; place(7); shot("family"); p.hasMate = 0;
+  place(8); key('b'); shot("focus"); key('b'); place(9); shot("alarm"); place(10); shot("settings");
+  menu(5); shot("stats"); key('a'); shot("stats_about"); key('a'); p.skill[0] = 34; p.skill[1] = 12; p.skill[3] = 6; shot("stats_hobby"); key('a'); shot("stats_day");
+  home(); p.sick = 1; p.doses = 1; p.poop = 2; shot("ill", 3); p.sick = 0; p.poop = 0; p.asleep = 1; p.dark = 1; p.clock = 23 * 60 + 5; w.room = 5; shot("night", 3); p.asleep = p.dark = 0; p.clock = 700;
+  p.tVisit = 99; p.tCourt = 9999; p.age = 6 * 1440; menu(7); shot("visit_menu"); key('a'); key('b'); wait(600); shot("courting");
+  visit::Hello h; a.portrait(h); critter::Grid g; critter::Look k; k.g = {4, 1, 2, 1}; critter::draw(g, critter::KITTLE, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic); strcpy(h.name, "Kittle"); h.form = critter::KITTLE; h.court = 1; h.gift = 7; visit::seal(h); a.met(h); shot("egg_for_two"); wait(12000);
+  a.home.news = world::B_EGG2; a.mode = App::MAIN; wait(100); shot("badge"); home();
+  be(pet::S_ADULT, critter::LOPPER, 3, critter::STRAW); w.month = 7; p.poop = 1; shot("lopper_beach", 8); p.poop = 0; be(pet::S_ADULT, critter::TUSKER, 4, critter::BEANIE); w.month = 10; w.day = 5; shot("tusker_autumn", 0); be(pet::S_ADULT, critter::GRUMBLE, 5); p.hunger = 0; shot("grumble_space", 1);
+  be(pet::S_ADULT, critter::PIPWING, 1, critter::PARTY); w.month = 12; w.day = 24; shot("pipwing_holidays", 1); be(pet::S_ADULT, critter::MOSSBACK, 2, critter::SPECS); w.month = 4; w.day = 2; shot("mossback_birthday", 0); p.age = 16 * 1440; shot("elder", 0); be(pet::S_ADULT, critter::SOOTLE, 0, critter::WIZARD); w.day = 9; shot("sootle", 1);
+  p.gone = pet::EXPLORER; p.form = critter::FERNLING; p.age = 21 * 1440; a.mode = App::LEFT_HOME; shot("goodbye");
+}

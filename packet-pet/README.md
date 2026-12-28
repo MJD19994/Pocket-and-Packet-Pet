@@ -22,8 +22,8 @@ alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 b
 
 **Status: beta, and still being tested.**
 
-- **Works:** the firmware runs on a T-Display-S3, and the start screen and menu have been seen working.
-- **Not tested on a real board yet:** the new WiFi setup, the checkup and the alerts. No alert has been checked against real radio traffic.
+- **Works:** the firmware runs on a T-Display-S3, and the start screen, menu and new WiFi setup have been seen working.
+- **Not confirmed on a real board yet:** the checkup and the alerts. No alert has been checked against real radio traffic.
 - **Breadboard version:** compiles, but has not been run on a real board.
 - **Case:** an earlier version has been printed. This version, v0.3, has not been test-printed yet, and the pictures of it are renders.
 

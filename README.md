@@ -68,7 +68,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 | **Board** | LilyGO T-Display-S3 | Seeed XIAO ESP32C3 and a Sharp display | LilyGO T-Display-S3 |
 | **Screen** | 1.9" color | 1.3" black and white | 1.9" color |
 | **Parts cost** | about $22 | about $40 | about $22 |
-| **Firmware** | Compiles, not confirmed on a real board | Compiles, not confirmed on a real board | Runs on a real board. The new WiFi setup has not been tried on one |
+| **Firmware** | Compiles, not confirmed on a real board | Compiles, not confirmed on a real board | Runs on a real board, including the WiFi setup. Still being tested |
 | **Case** | Same as Packet Pet | Not printed yet | Early version printed, this one not yet |
 
 > [!NOTE]

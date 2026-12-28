@@ -1,5 +1,5 @@
 {
-  "version": "v0.2.0-beta.1",
+  "version": "v0.3.0-beta.1",
   "builds": [
     {
       "id": "packet-pet",
@@ -53,8 +53,8 @@
       "extra": true,
       "for": "For a bare ESP32-S3 R8 board with a separate SPI screen, wired as on Packet Pet's page.",
       "board": "ESP32-S3 board with R8 memory",
-      "tested": false,
-      "state": "Not tried on a real board yet",
+      "tested": true,
+      "state": "Runs on a real board. Tried with a 2\" screen, which needs its own build",
       "chip": "ESP32-S3",
       "flashMB": 4,
       "needsPsram": true,

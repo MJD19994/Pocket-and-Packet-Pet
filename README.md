@@ -12,7 +12,7 @@ Two little pets with the heart of a 1990s keychain toy and a lot more to do.<br>
 A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 </p>
 
-<p align="center"><b><a href="pocket-pet/README.md">Meet Pocket Pet</a> &nbsp;·&nbsp; <a href="packet-pet/README.md">Meet Packet Pet</a> &nbsp;·&nbsp; <a href="#build-your-own">Build your own</a></b></p>
+<p align="center"><b><a href="pocket-pet/README.md">Meet Pocket Pet</a> &nbsp;·&nbsp; <a href="packet-pet/README.md">Meet Packet Pet</a> &nbsp;·&nbsp; <a href="https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/">Try it in your browser</a> &nbsp;·&nbsp; <a href="#build-your-own">Build your own</a></b></p>
 
 ---
 
@@ -57,7 +57,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 
 <p align="center"><sub>The screens are drawn by the real firmware code on a PC, with made-up data.</sub></p>
 
-**They are made to visit each other.** Hold two pets close together and they can say hello, whichever kind they are. This has not been tried on real boards yet.
+**They are made to visit each other.** Hold two pets close together and they can say hello, whichever kind they are. Two Packet Pets have done it on real boards. Visits with a Pocket Pet have not been tried yet.
 
 ## What's inside
 
@@ -90,6 +90,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 | [`pocket-pet`](pocket-pet) | Firmware for the color and Lite versions, wiring, pictures and the Lite's egg case |
 | [`packet-pet`](packet-pet) | Firmware, wiring, pictures and the case both color pets use |
 | [`shared`](shared) | Code both pets use, including the message they swap when they meet |
+| [`demo`](demo) | The browser demo |
 | [`docs`](docs) | Pictures for this page |
 | [`licenses`](licenses) | Licenses of the libraries used, listed in [THIRD_PARTY.md](THIRD_PARTY.md) |
 

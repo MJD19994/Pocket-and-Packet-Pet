@@ -7,6 +7,8 @@ your own network for risky open services, and trains you. What you do most decid
 
 *3D render of the case. The screen shows real firmware graphics with made-up data.*
 
+**[Try it in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one. It runs the pet's own code, with made-up networks and alerts.
+
 It runs on a LilyGO T-Display-S3, a ready-made board with a color screen, in a printed case of 72 x 62.5 x 27.4 mm. It shows alerts, beeps, and can send
 alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 board you already have, go to [Breadboard prototype](#breadboard-prototype-optional).
 
@@ -22,9 +24,9 @@ alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 b
 
 **Status: beta, and still being tested.**
 
-- **Works:** the firmware runs on a T-Display-S3, and the start screen, menu and new WiFi setup have been seen working.
-- **Not confirmed on a real board yet:** the checkup and the alerts. No alert has been checked against real radio traffic.
-- **Breadboard version:** compiles, but has not been run on a real board.
+- **Works on a real board:** the start screen, menu, WiFi setup, Checkup, the decoy port and new device alerts, and two Packet Pets visiting each other.
+- **Not confirmed on a real board yet:** the fake WiFi alert, the kick-off alert and all the others. They pass their tests on a PC.
+- **Breadboard version:** runs on a real board with a 2" screen. The 1.9" one has not been tried.
 - **Case:** an earlier version has been printed. This version, v0.3, has not been test-printed yet, and the pictures of it are renders.
 
 The screens shown here are drawn by the real firmware code on a PC, with made-up data.
@@ -38,11 +40,16 @@ There is no deauth, jamming, password capture, cracking or keystroke injection c
 | Mode | What it does | Sends anything? |
 |---|---|---|
 | **Scout** | Lists nearby 2.4 GHz networks and warns about open, WEP, WPS and missing PMF | No, it only listens |
-| **Guard** | Joins your WiFi and watches for the alerts below | Normal WiFi, a look at who is on your network every 10 minutes, and phone alerts if you set them up |
+| **Guard** | Joins your WiFi and watches for the alerts below | Normal WiFi, a look at who is on your network every 5 minutes, or sooner when something new joins, and phone alerts if you set them up |
 | **Checkup** | Finds devices on your own network, tries 15 risky services, gives a grade and what to fix, and remembers past results | Yes, on your own network |
 | **Dojo** | Quiz with 12 kinds of question, daily ten, bit trainer, and Firewall, a game of allow or block | No |
-| **Toolbox** | Tag watch, channel meter, my devices, alert log, passphrase maker, find a signal | Only what the tool needs |
+| **Toolbox** | Tag watch, channel meter, my devices, alert log, passphrase maker, find a signal, Fix-it page | Only what the tool needs |
 | **Visit** | Meets another pet nearby | A short hello |
+
+**Guard stays on** when you go back to the home screen, until you stop it with **B** on its own screen. It pauses while another job needs the radio, then carries on.
+It keeps the pet awake, so it uses more battery, and it stops below 15% unless the pet is charging. After a restart you start it again yourself.
+
+**One word at the top of the home screen** says how the pet is doing, such as On Guard, Hungry or Worried. A small shield beside it means that Guard is on.
 
 **Alerts:** a burst of kick-off (deauth) messages, a likely copy of your network, a new access point using your name, someone touching its decoy ports, a flood
 of fake networks, one box answering to many names, a Pwnagotchi, your router's address changing, a new device on your WiFi, a tracker that
@@ -54,6 +61,11 @@ new pet while keeping your collection.
 Checkup asks you to hold **B** each time to confirm that the network is yours or that you have permission. It refuses
 anything except the private home-size network it is joined to. Decoy ports can set off your workplace's own monitoring, so ask first there.
 
+**The Fix-it page:** Toolbox > Fix-it page, or **B** on a Checkup report, shows a web address and a PIN. Open it from a phone or computer on the same WiFi
+to see everything the pet found, with steps to fix each problem. You can name devices, mark a finding as checked, check one device again and download a report. Each day the pet picks one thing to fix first.
+**Back up or restore** on that page saves your pet to a file and brings it back. WiFi details and device names are not in the file.
+The pet looks worried while something needs fixing, and celebrates when you fix it. A finding never costs it fuel, mood or bits.
+
 **Limits**
 
 - 2.4 GHz only. It cannot see 5 or 6 GHz networks, and may miss channels 12 and 13. On guard it hears only the channel your WiFi uses.
@@ -61,6 +73,7 @@ anything except the private home-size network it is joined to. Decoy ports can s
 - **Tag watch is a helper, not protection.** It knows some AirTag-style, Google, Samsung and Tile trackers,
   and trackers change address, so it can miss one. If you think someone is tracking you, use your phone's own tracker alerts too.
 - Checkup only sees whether a service answers. It is not a vulnerability scan.
+- The Fix-it page is only up while its screen is open, and the PIN is new each time. It uses plain `http`, so someone who can already read your WiFi traffic could read it too. It never changes or blocks other devices.
 - **Phone alerts leave your house.** They go to the web address you enter, such as ntfy.sh, and anyone who knows that address can read them. They include network names. Off unless you set it.
 - Your WiFi password is saved **encrypted**, with a key made from numbers inside that one chip, so a copy of the flash alone does not reveal it. Someone who has the pet itself
   and the know-how can still recover it, so use a guest or lab network. The network name and phone-alert address are not encrypted. The network must be WPA2 or better.

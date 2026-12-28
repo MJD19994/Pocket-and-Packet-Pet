@@ -1,15 +1,33 @@
-The first beta of Pocket Pet and Packet Pet. Things will change, and some of it has not been tried on real hardware yet.
+This beta gives Packet Pet a web page for fixing what it finds, and more life on its screen. Things will change, and some of it has not been tried on real hardware yet.
+
+**[Try both pets in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one.
+
+## New in Packet Pet
+
+- **Fix-it page.** Open Toolbox > Fix-it page, or press B on a Checkup report, and the pet shows a web address and a PIN. On a phone or computer on the same WiFi you see everything it found, with steps to fix it. It uses plain `http` on your own WiFi.
+- **Fix this first.** Each day the pet picks one thing from the list.
+- **Back up and restore** your pet from that page.
+- **Guard stays on** after you go back to the home screen, until you stop it.
+- **A status word** on the home screen, such as On Guard, Hungry or Worried, and new animations. The pet looks worried while something needs fixing.
+
+## Fixed in Packet Pet
+
+- A new device gets its alert even when a Checkup finds it first or another alert is on screen. Guard now looks every 5 minutes instead of 10, and sooner when something joins.
+- Ordinary disconnects should no longer set off the kick-off alert, because repeats of one message count once.
+- The decoy ports keep working after the WiFi drops and comes back.
+
+Pocket Pet has no new features in this version.
 
 ## What has been tried
 
 | | On a real board | Not confirmed yet |
 |---|---|---|
-| **Packet Pet** (T-Display-S3) | Starts up, menu, WiFi setup | Checkup and alerts. No alert has been checked against real radio traffic |
-| **Packet Pet** (breadboard) | Nothing yet | Everything. It builds, and it runs the same code |
+| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | The fake WiFi alert, the kick-off alert and all the others |
+| **Packet Pet** (breadboard) | Runs with a 2" screen, built with `SCREEN_KIND` 2 | The 1.9" screen that the files below are for |
 | **Pocket Pet** (color, T-Display-S3) | Installs and runs | Its features one by one. They pass their tests on a PC |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
-The v0.3 case and the Lite's egg case have not been test-printed yet. Pets visiting each other has not been tried on real boards.
+Most of these checks were made on test versions shortly before this one. The v0.3 case and the Lite's egg case have not been test-printed yet.
 
 ## Which file do I need?
 

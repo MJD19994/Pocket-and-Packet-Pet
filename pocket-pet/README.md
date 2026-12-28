@@ -109,23 +109,6 @@ Its sibling is [Packet Pet](../packet-pet/README.md), for security people. The t
 It never dies. It goes off to see the world and leaves an egg. The **relaxed** pace (the default) gives you an hour to answer a call, and
 **classic** gives you 20 minutes.
 
-## What already exists
-
-Checked on 25 Dec 2026 with MakerWorld's own search. Printables was only covered through web search, because its own search showed a bot check.
-**Virtual pets are a busy category, not an empty gap.** MakerWorld lists about 48 results for ESP32 pets, mostly cases for one ready-made board.
-
-| | What it has | What is missing or criticised |
-|---|---|---|
-| Bandai's Tamagotchi Paradise ([review](https://www.screenhub.com.au/news/reviews/tamagotchi-paradise-review-2673268/), [review](https://t-ono.net/game-reviews/bandais-tamagotchi-paradise-virtual-pet-device-review.html)) | 50+ characters, inherited looks, games, shop | Repetitive, slow to unlock, throwaway batteries, closed |
-| [TamaFi](https://github.com/cifertech/TamaFi), README read 26 Dec 2026 | Color screen, custom PCB with motion sensor, microphone, speaker and four lights, 11 achievements, a Windows companion app. Hunts by listening to WiFi and Bluetooth | Custom PCB only. Its README lists no minigames, breeding, garden or shop |
-| [Paw Pet](https://hackaday.io/project/183032-paw-pet) | The same kind of always-on display, custom PCB, printed case | Pet software still in progress |
-
-We found no open pet that has all of this in one kit: breeding, garden, shop, several games, steps and an always-on screen.
-That is a claim about what we could search, not proof that none exists.
-
-The idea came from [TamaFi](https://github.com/cifertech/TamaFi) by CiferTech (MIT license). None of its code or art is used here.
-"Tamagotchi" is a trademark of Bandai, which has no connection with this project.
-
 # Build Lite
 
 ## Parts

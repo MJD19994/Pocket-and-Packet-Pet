@@ -76,30 +76,39 @@ static void save() {
 }
 
 // ---- over USB: log, report, save, load <text> ----
-static void hex(const void* p, size_t n) { const uint8_t* b = (const uint8_t*)p; for (size_t i = 0; i < n; i++) Serial.printf("%02x", b[i]); }
-static bool unhex(const char*& s, void* p, size_t n) { uint8_t* b = (uint8_t*)p; for (size_t i = 0; i < n; i++) { if (!isxdigit((uint8_t)s[0]) || !isxdigit((uint8_t)s[1])) return false; char t[3] = {s[0], s[1], 0}; b[i] = strtoul(t, nullptr, 16); s += 2; } return true; }
 #ifdef BOARD_BREADBOARD
 static bool testAsked = false;
 #endif
+// For telling an attack from an ordinary goodbye: who, to whom, why, and whether it is a repeat. It has device addresses in it.
+static void printKicks(const air::Kick* k, uint32_t next, uint32_t since) {
+  Serial.println("  ms  channel dBm  type      from -> to  (network)  number  reason");
+  for (int i = 0; i < air::Watch::HEARD; i++) {
+    const air::Kick& q = k[(next + i) % air::Watch::HEARD]; if (!q.when) continue;
+    auto mac = [](const uint8_t* m) { Serial.printf("%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]); };
+    Serial.printf("  %ld  ch %u  %d  %s  ", (long)(int32_t)(q.when - since), q.ch, q.rssi, q.leave ? "disassoc" : "deauth"); mac(q.from); Serial.print(" -> "); mac(q.to); Serial.print("  ("); mac(q.bssid);
+    if (q.sealed) Serial.printf(")  %u  signed by the router (PMF), not counted\n", q.seq); else Serial.printf(")  %u  %u %s%s\n", q.seq, q.reason, air::reasonName(q.reason), q.counted ? "" : "  [repeat, not counted]");
+  }
+}
+static void printStorm() { if (app.watch.storms) { Serial.printf("Kick-off storm %lu, up to the moment of the alert:\n", (unsigned long)app.watch.storms); printKicks(app.watch.storm, app.watch.stormFrom, app.watch.stormAt); } }
 static void command(const String& s) {
   const kit::Kit& k = app.locker.k;
-  if (s == "log") { Serial.println("seconds_since_1970,alert,detail"); for (int i = 0; i < app.locker.lines(); i++) Serial.printf("%lu,\"%s\",\"%s\"\n", (unsigned long)k.log[i].when, air::alertTitle(k.log[i].kind), k.log[i].text); }
+  if (s == "log") { Serial.println("seconds_since_1970,alert,detail"); for (int i = 0; i < app.locker.lines(); i++) Serial.printf("%lu,\"%s\",\"%s\"\n", (unsigned long)k.log[i].when, air::alertTitle(kit::kind(k.log[i])), k.log[i].text); }
   else if (s == "report") {
     Serial.println("Checkups, newest first:"); for (const kit::Past& p : k.past) if (p.grade) Serial.printf("  %lu  grade %c, %d devices, %d to fix, %d to look at\n", (unsigned long)p.when, p.grade, p.hosts, p.red, p.yellow);
     Serial.println("Devices:"); for (int i = 0; i < app.devices.v.count; i++) { const kit::Device& d = app.devices.v.d[i]; Serial.printf("  %u.%u.%u.%u  %02x:%02x:%02x:%02x:%02x:%02x ", (unsigned)(d.ip >> 24), (unsigned)(d.ip >> 16 & 255), (unsigned)(d.ip >> 8 & 255), (unsigned)(d.ip & 255), d.mac[0], d.mac[1], d.mac[2], d.mac[3], d.mac[4], d.mac[5]); for (int j = 0; j < lab::NSERV; j++) if (d.open >> j & 1) Serial.printf(" %s", lab::SERVICES[j].name); Serial.println(); }
-  } else if (s == "save") { save(); Serial.print("load "); hex(&app.core.p, sizeof app.core.p); hex(&k, sizeof k); Serial.println(); }
+  } else if (s == "save") { save(); Serial.println(app.backupText().c_str()); }
   else if (s.startsWith("load ")) {
-    packet::Pet p; kit::Kit n; const char* c = s.c_str() + 5;
-    if (unhex(c, &p, sizeof p) && unhex(c, &n, sizeof n) && !*c && packet::valid(p) && kit::valid(n)) { app.core.p = p; app.locker.k = n; save(); Serial.println("Restored."); Serial.flush(); delay(200); ESP.restart(); }
+    if (app.restore(s.c_str())) { save(); Serial.println("Restored."); Serial.flush(); delay(200); ESP.restart(); }
     else Serial.println("That backup is damaged or from another version. Nothing changed.");
   }
 #ifdef BOARD_BREADBOARD
   else if (s == "test") testAsked = true;
 #endif
-  else if (s.length()) Serial.println("Commands: log | report | save | load <backup>");
+  else if (s == "kicks") { printStorm(); Serial.println("Kick-offs heard lately, repeats included:"); printKicks(app.watch.heard, app.watch.heardAt, millis()); }
+  else if (s.length()) Serial.println("Commands: log | report | kicks | save | load <backup>");
 }
 static void serialLoop() {
-  static String line; constexpr size_t MOST = 2 * (sizeof(packet::Pet) + sizeof(kit::Kit)) + 16;
+  static String line; constexpr size_t MOST = backup::LONGEST;
   while (Serial.available()) { char c = Serial.read(); if (c == '\n' || c == '\r') { line.trim(); command(line); line = ""; } else if (line.length() < MOST) line += c; }
 }
 
@@ -186,9 +195,9 @@ void loop() {
   gearLoop(now);
   app.update(k, now);
   if (app.dirty) { app.dirty = false; save(); }
-  serialLoop();
+  serialLoop(); { static uint32_t told = 0; if (told != app.watch.storms) { told = app.watch.storms; printStorm(); } }
 #ifdef BOARD_PCB
-  if (app.mode == App::ALERT) pcb::light(now / 300 & 1 ? 160 : 0, 0); else if (app.mode == App::GUARD) pcb::light(0, now / 100 % 40 ? 0 : 120); else pcb::light(0, 0);
+  if (app.mode == App::ALERT) pcb::light(now / 300 & 1 ? 160 : 0, 0); else if (app.onDuty()) pcb::light(0, now / 100 % 40 ? 0 : 120); else pcb::light(0, 0);
 #endif
 
   uint32_t idle = (now - app.lastKey) / 1000; bool wantDim = idle >= DIM_AFTER_S && app.mode != App::ALERT && app.mode != App::FIND;

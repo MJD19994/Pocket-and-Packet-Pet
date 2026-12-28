@@ -24,21 +24,63 @@ static void fit(LGFX_Sprite& g, const char* s, int x, int y, int w, uint16_t c, 
   put(g, t, x, y, c, f);
 }
 
+// The pet's fonts have no accents or other alphabets. The page shows those names in full.
+static void named(char* out, const char* s) { while (*s) { *out++ = (uint8_t)*s < 0x80 ? *s : '?'; s++; while (((uint8_t)*s & 0xC0) == 0x80) s++; } *out = 0; }
+
 void App::grid(LGFX_Sprite& g, int x, int y, int k, const critter::Grid& c, uint16_t body, uint16_t accent) {
   for (int j = 0; j < 40; j++) for (int i = 0; i < 40; i++) {
     uint8_t v = c.p[j][i]; if (!v) continue;
     g.fillRect(x + i * k, y + j * k, k, k, v == critter::INK ? rgb(6, 8, 14) : v == critter::BODY ? body : v == critter::ACCENT ? accent : 0xFFFF);
   }
 }
+App::Coat App::coat(uint8_t f) {
+  switch (f) {
+    case critter::SENTRY: case critter::WARDEN: return {0x78BEFF, 0x3268C4};
+    case critter::SCOUT: case critter::RANGER: return {0xFFD078, 0xE26C3C};
+    case critter::SCHOLAR: case critter::ORACLE: return {0xC8AAFF, 0x6C48BE};
+    case critter::GLITCH: return {0xFF7896, 0x5AF0F0};
+    case critter::PARCEL: return {0xD6AA78, 0xF0E2C4};
+    default: return {0x6CE8B0, 0x249676};
+  }
+}
+static uint16_t rgb(uint32_t c) { return rgb(c >> 16, c >> 8 & 255, c & 255); }
 void App::petAs(LGFX_Sprite& g, int x, int y, int k, critter::Mood m, const critter::Look& look) {
   uint8_t f = core.p.form; int fr = now_ / 450 % 12; fr = fr == 11 ? 3 : fr & 1;
-  uint16_t body = f == critter::SENTRY || f == critter::WARDEN ? rgb(120, 190, 255) : f == critter::SCOUT || f == critter::RANGER ? rgb(255, 208, 120) : f == critter::SCHOLAR || f == critter::ORACLE ? rgb(200, 170, 255) : f == critter::GLITCH ? rgb(255, 120, 150) : f == critter::PARCEL ? rgb(214, 170, 120) : rgb(108, 232, 176);
-  uint16_t acc = f == critter::SENTRY || f == critter::WARDEN ? rgb(50, 104, 196) : f == critter::SCOUT || f == critter::RANGER ? rgb(226, 108, 60) : f == critter::SCHOLAR || f == critter::ORACLE ? rgb(108, 72, 190) : f == critter::GLITCH ? rgb(90, 240, 240) : f == critter::PARCEL ? rgb(240, 226, 196) : rgb(36, 150, 118);
+  uint16_t body = rgb(coat(f).body), acc = rgb(coat(f).accent);
   g.fillEllipse(x + 20 * k, y + 38 * k + k / 2, 13 * k, k + 2, PANEL);
   // a light rim so the dark outline shows on the dark background
   const critter::Grid& c = critter::cached(f, m, fr, look);
   for (int j = 0; j < 40; j++) for (int i = 0; i < 40; i++) if (c.p[j][i] == critter::INK) g.fillRect(x + i * k - 1, y + j * k - 1, k + 2, k + 2, LINE);
   grid(g, x, y, k, c, body, acc);
+}
+App::Status App::status(critter::Mood m) const {
+  switch (m) {
+    case critter::ANGRY: return {"Alert!", RED};
+    case critter::HAPPY: return {"Happy", GREEN};
+    case critter::SICK: return {"Glitched", VIOLET};
+    case critter::SAD: return core.p.fuel < 15 ? Status{"Hungry", AMBER} : Status{"Sad", VIOLET};
+    case critter::SLEEP: return {"Asleep", DIM};
+    case critter::WORRIED: return {"Worried", AMBER};
+    case critter::YAWN: return {"Sleepy", DIM};
+    default: return !guarding ? Status{"Relaxed", GREEN} : gear->link() == Gear::UP ? Status{"On Guard", BLUE} : Status{"Guard paused", AMBER};
+  }
+}
+// Held up on guard. It burns red for a while after an alert.
+void App::lantern(LGFX_Sprite& g, int x, int y) {
+  int f = now_ / 180 % 3; bool lit = gear->link() == Gear::UP; uint16_t c = !lit ? DIM : jumpy() ? RED : AMBER;
+  g.fillRect(x - 1, y, 3, 52, LINE); g.fillRect(x - 6, y, 13, 3, LINE);
+  if (lit) g.drawCircle(x, y + 13, 11 + f, PANEL);
+  g.fillRoundRect(x - 6, y + 5, 13, 16, 3, LINE); g.fillRoundRect(x - 4, y + 7, 9, 12, 2, c); if (lit) g.fillEllipse(x, y + 13 - f, 2, 3, TEXT);
+}
+// The checkup's magnifying glass, moving over three little machines.
+void App::glass(LGFX_Sprite& g, int x, int y) {
+  int t = now_ / 30 % 160, at = t < 80 ? t : 160 - t;
+  for (int i = 0; i < 3; i++) { int bx = x + 6 + i * 32; bool hit = abs(x + at - bx - 8) < 16; g.fillRoundRect(bx, y + 4, 18, 13, 2, hit ? GREEN : LINE); g.fillRect(bx + 3, y + 7, 12, 7, BG); g.fillRect(bx + 5, y + 19, 8, 2, hit ? GREEN : LINE); }
+  int cx = x + at, cy = y + 11; for (int r = 14; r < 17; r++) g.drawCircle(cx, cy, r, AMBER); for (int i = 0; i < 4; i++) g.drawLine(cx + 11 + i, cy + 12, cx + 21 + i, cy + 23, AMBER);
+}
+// Scouting: whiffs of WiFi drifting to its nose.
+void App::scent(LGFX_Sprite& g, int x, int y) {
+  for (int i = 0; i < 3; i++) { int t = (now_ / 25 + i * 16) % 48, px = x + 24 - t / 2, py = y + (int)(4 * sinf(t * 0.35f + i)); if (t < 40) g.fillCircle(px, py, t < 20 ? 2 : 1, i == 1 ? GREEN : AMBER); }
 }
 void App::bar(LGFX_Sprite& g, int x, int y, int w, int v, uint16_t c) { g.fillRoundRect(x, y, w, 8, 4, LINE); if (v > 3) g.fillRoundRect(x, y, w * v / 100, 8, 4, c); }
 void App::head(LGFX_Sprite& g, const char* t, uint16_t c) { g.fillRect(0, 0, W, 22, PANEL); g.fillRect(0, 0, 5, 22, c); put(g, t, 13, 3, TEXT); }
@@ -53,20 +95,25 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       static const char* const D[7] = {"sniff out networks", "watch my network", "test my own gear", "lessons and games", "tags, channels, log", "meet another pet", "stats, quests, hats"};
       const uint16_t C[7] = {AMBER, BLUE, GREEN, VIOLET, TEXT, RED, DIM};
       for (int y = 126; y < 150; y += 6) g.drawFastHLine(0, y, 176, PANEL);
-      pet(g, 24, 14, 3, mood());
-      put(g, critter::name(p.form), 8, 4, TEXT); snprintf(s, sizeof s, "Lv %d", core.level()); put(g, s, 168, 4, GREEN, MID, lgfx::top_right); snprintf(s, sizeof s, "%u bits", locker.k.bits); put(g, s, 8, 21, AMBER, SMALL); for (int i = 0; i < locker.k.forks && i < 5; i++) g.fillTriangle(9 + i * 9, 39, 16 + i * 9, 39, 12 + i * 9, 32, VIOLET);
+      critter::Mood m = acting(); pet(g, 24, 14 - hop(), 3, m);
+      if (m == critter::SLEEP) for (int i = 0; i < 3; i++) { int t = (now / 60 + i * 20) % 60; put(g, "z", 122 + t / 3 + i * 3, 52 - t / 2, t < 45 ? DIM : LINE, i ? SMALL : MID); }
+      if (guarding) lantern(g, 158, 78);
+      Status st = status(m); put(g, st.word, 172, 4, st.colour, MID, lgfx::top_right);
+      if (guarding) { int sx = 172 - g.textWidth(st.word) - 14; uint16_t sc = gear->link() == Gear::UP ? BLUE : DIM; g.fillRect(sx, 5, 9, 6, sc); g.fillTriangle(sx, 11, sx + 8, 11, sx + 4, 15, sc); g.fillRect(sx + 4, 6, 1, 7, TEXT); g.fillRect(sx + 2, 8, 5, 1, TEXT); }
+      put(g, critter::name(p.form), 8, 4, TEXT); snprintf(s, sizeof s, "Lv %d", core.level()); put(g, s, 172, 21, GREEN, SMALL, lgfx::top_right); snprintf(s, sizeof s, "%u bits", locker.k.bits); put(g, s, 8, 21, AMBER, SMALL); for (int i = 0; i < locker.k.forks && i < 5; i++) g.fillTriangle(9 + i * 9, 39, 16 + i * 9, 39, 12 + i * 9, 32, VIOLET);
       g.fillRect(180, 0, 140, H, PANEL);
       for (int i = 0; i < 7; i++) { int y = 28 + i * 15; if (i == item) g.fillRoundRect(184, y - 1, 132, 16, 4, C[i]); put(g, M[i], 192, y, i == item ? BG : TEXT); }
       put(g, D[item], 250, 138, DIM, SMALL, lgfx::top_center);
       put(g, "fuel", 188, 6, DIM, SMALL); bar(g, 214, 6, 40, p.fuel, p.fuel < 15 ? RED : AMBER); put(g, "mood", 188, 16, DIM, SMALL); bar(g, 214, 16, 40, p.mood, p.mood < 15 ? RED : VIOLET);
       if (battery >= 0) { g.drawRoundRect(284, 6, 26, 12, 2, DIM); g.fillRect(310, 10, 2, 4, DIM); g.fillRect(286, 8, 22 * battery / 100, 8, battery < 15 ? RED : charging ? AMBER : GREEN); }
-      const char* line = now - saidAt < 6000 && saidAt ? speech : p.glitched ? "f33d m3... pl34se" : p.fuel < 15 ? "running on empty" : p.mood < 15 ? "bored. scan something?" : now - lastKey > 60000 ? "zzz" : "all quiet";
+      char worry[40]; bool one = pick.waiting(); if (one) snprintf(worry, sizeof worry, "today: %s", lab::SERVICES[pick.v.serv].name);
+      const char* line = now - saidAt < 6000 && saidAt ? speech : p.glitched ? "f33d m3... pl34se" : p.fuel < 15 ? "a Scout walk feeds me" : p.mood < 15 ? "shall we do something?" : now - lastKey > 60000 ? "zzz" : jumpy() ? "after that alert" : guarding && gear->link() != Gear::UP ? "looking for our WiFi" : one ? (now / 4000 & 1 ? "see the Fix-it page" : worry) : "all quiet";
       put(g, ">", 8, 152, GREEN); fit(g, line, 20, 152, 154, TEXT);
       put(g, "A next  B ok  C prev", 250, 156, DIM, SMALL, lgfx::top_center); break;
     }
     case SCOUT: {
       head(g, "Scouting", AMBER); snprintf(s, sizeof s, "ch %d", gear->channel()); put(g, s, 312, 3, AMBER, MID, lgfx::top_right);
-      pet(g, 0, 30, 2, mood());
+      { bool sniff = now / 1600 % 3 && mood() == critter::IDLE; pet(g, sniff ? now / 140 & 1 : 0, 30 - (sniff && now / 140 & 1 ? 2 : 0), 2, mood()); if (sniff) scent(g, 64, 70); }
       snprintf(s, sizeof s, "%d", watch.count); put(g, s, 92, 32, TEXT, BIG); int w = g.textWidth(s); put(g, watch.count == 1 ? "network" : "networks", 98 + w, 38, DIM);
       static const uint8_t SEC[5][2] = {{air::OPEN, air::OPEN}, {air::WEP, air::WPA}, {air::WPA2, air::WPA2}, {air::WPA2_3, air::WPA3}, {air::OWE, air::ENTERPRISE}};
       static const char* const L[5] = {"open", "WEP, WPA", "WPA2", "WPA3", "other"};
@@ -98,11 +145,11 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
     case GUARD: {
       Gear::Link l = gear->link(); int kn = watch.kicksNow(now); uint16_t c = l == Gear::UP ? (kn >= watch.kickLimit / 2 ? AMBER : BLUE) : AMBER;
       head(g, "On guard", c); fit(g, watch.home, 180, 3, 134, DIM);
-      pet(g, 6, 30, 3, l == Gear::UP ? critter::IDLE : critter::SAD);
+      pet(g, 6, 30, 3, l != Gear::UP ? critter::SAD : jumpy() ? critter::WORRIED : watchful()); lantern(g, 134, 80);
       put(g, l == Gear::UP ? "All calm" : l == Gear::JOINING ? "Joining..." : "No WiFi", 146, 34, l == Gear::UP ? GREEN : AMBER, BIG);
-      uint32_t m = (now - t0) / 60000; snprintf(s, sizeof s, "watching for %lu h %02lu min", (unsigned long)(m / 60), (unsigned long)(m % 60)); put(g, s, 146, 62, DIM);
+      uint32_t m = (now - guardAt) / 60000; snprintf(s, sizeof s, "watching for %lu h %02lu min", (unsigned long)(m / 60), (unsigned long)(m % 60)); put(g, s, 146, 62, DIM);
       put(g, "Kick-offs in 10 s", 146, 84, TEXT); snprintf(s, sizeof s, "%d", kn); put(g, s, 312, 84, TEXT, MID, lgfx::top_right); put(g, "Decoy ports", 146, 100, TEXT); put(g, l == Gear::UP ? "armed" : "off", 312, 100, TEXT, MID, lgfx::top_right);
-      put(g, "Devices I know", 146, 116, TEXT); snprintf(s, sizeof s, "%d", devices.v.count); put(g, s, 312, 116, TEXT, MID, lgfx::top_right); put(g, "Also: fakes, floods, router", 146, 135, DIM, SMALL); put(g, "swaps, newcomers.", 146, 145, DIM, SMALL); foot(g, "C home"); break;
+      put(g, "Devices I know", 146, 116, TEXT); snprintf(s, sizeof s, "%d", devices.v.count); put(g, s, 312, 116, TEXT, MID, lgfx::top_right); put(g, "Also: fakes, floods, router", 146, 135, DIM, SMALL); put(g, "swaps, newcomers.", 146, 145, DIM, SMALL); foot(g, "B stop guarding   C home, and stay on guard"); break;
     }
     case CONSENT:
       head(g, "Checkup", GREEN); pet(g, 0, 34, 2, critter::IDLE);
@@ -111,7 +158,7 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       put(g, "Hold B: it is mine, go", W / 2, 136, GREEN, MID, lgfx::top_center); foot(g, "C cancel"); break;
     case LAB: {
       head(g, "Checkup", GREEN); int pr = gear->labProgress(); Gear::Link l = gear->link();
-      pet(g, 120, 34, 2, pr < 0 || l == Gear::FAILED ? critter::SAD : critter::EAT);
+      pet(g, 120, 34, 2, pr < 0 || l == Gear::FAILED ? critter::SAD : now / 1200 & 1 ? critter::GLANCE_R : critter::IDLE); if (pr >= 0 && l == Gear::UP) glass(g, 212, 70);
       if (pr < 0 || l == Gear::FAILED) put(g, pr < 0 ? "Not a private network: I will not scan it" : "Could not join your WiFi", W / 2, 136, AMBER, MID, lgfx::top_center);
       else { bar(g, 40, 146, 240, pr, GREEN); snprintf(s, sizeof s, l != Gear::UP ? "joining your WiFi" : pr < 40 ? "looking for devices" : "%d devices, knocking on doors", gear->report().hosts); put(g, s, W / 2, 134, DIM, SMALL, lgfx::top_center); }
       foot(g, "C stop"); break;
@@ -122,11 +169,13 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       snprintf(s, sizeof s, "%d devices%s", r.hosts, r.full ? " (more not checked)" : ""); put(g, s, 86, 30, TEXT); snprintf(s, sizeof s, "%d to fix", r.count(2)); put(g, s, 86, 50, r.count(2) ? RED : DIM); snprintf(s, sizeof s, "%d to look at", r.count(1)); put(g, s, 86, 70, r.count(1) ? AMBER : DIM);
       if (was.grade) { snprintf(s, sizeof s, "last time: %c", was.grade); put(g, s, 306, 30, DIM, MID, lgfx::top_right); int d = was.red - r.count(2); if (d) { snprintf(s, sizeof s, d > 0 ? "%d fixed!" : "%d new", d > 0 ? d : -d); put(g, s, 306, 50, d > 0 ? GREEN : RED, MID, lgfx::top_right); } }
       uint32_t ip; int sv; g.fillRoundRect(8, 98, 304, 54, 6, PANEL);
-      if (r.finding(row, ip, sv)) {
-        const lab::Service& v = lab::SERVICES[sv]; snprintf(s, sizeof s, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255), (unsigned)(ip >> 8 & 255), (unsigned)(ip & 255)); put(g, s, 18, 104, TEXT);
-        snprintf(s, sizeof s, "%s (%u)", v.name, v.port); put(g, s, 302, 104, v.risk == 2 ? RED : v.risk ? AMBER : GREEN, MID, lgfx::top_right); put(g, v.advice, 18, 122, DIM); snprintf(s, sizeof s, "%d / %d", row + 1, r.findings()); put(g, s, 302, 138, DIM, SMALL, lgfx::top_right);
+      bool okay = false; if (r.finding(row, ip, sv, &okay)) {
+        const lab::Service& v = lab::SERVICES[sv]; snprintf(s, sizeof s, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255), (unsigned)(ip >> 8 & 255), (unsigned)(ip & 255));
+        for (int i = 0; i < devices.v.count; i++) if (devices.v.d[i].ip == ip && *book.name(devices.v.d[i].mac)) named(s, book.name(devices.v.d[i].mac));
+        fit(g, s, 18, 104, 160, TEXT);
+        snprintf(s, sizeof s, "%s (%u)", v.name, v.port); put(g, s, 302, 104, okay ? DIM : v.risk == 2 ? RED : v.risk ? AMBER : GREEN, MID, lgfx::top_right); put(g, okay ? "You marked this as fine" : v.advice, 18, 122, DIM); snprintf(s, sizeof s, "%d / %d", row + 1, r.findings()); put(g, s, 302, 138, DIM, SMALL, lgfx::top_right);
       } else put(g, "No open doors on my list. Nice.", W / 2, 116, GREEN, MID, lgfx::top_center);
-      foot(g, "A next   C home"); break;
+      foot(g, "A next   B fix it on my phone   C home"); break;
     }
     case DOJO: {
       head(g, daily < 0 ? "Dojo" : "Daily ten", VIOLET); if (daily < 0) snprintf(s, sizeof s, "streak %d  best %d", p.streak, p.bestStreak); else snprintf(s, sizeof s, "%d of 10, %d right", daily + 1, dailyRight); put(g, s, 312, 3, VIOLET, MID, lgfx::top_right);
@@ -155,6 +204,15 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
     case PORTAL:
       head(g, "Set up your WiFi", GREEN); put(g, "On your phone, join this network:", 14, 32, DIM); put(g, gear->portalName(), 14, 50, TEXT, BIG); put(g, "Password", 14, 82, DIM); put(g, gear->portalPass(), 96, 78, AMBER, BIG);
       put(g, "Then open http://192.168.4.1", 14, 110, TEXT); put(g, "2.4 GHz only. Phone alerts and clock are set there too.", 14, 134, DIM, SMALL); foot(g, "C cancel"); break;
+    case WEB: {
+      Gear::Link l = gear->link(); const findings::Gate& w = gear->gate(); head(g, "Fix-it page", GREEN); fit(g, watch.home, 180, 3, 134, DIM);
+      if (l != Gear::UP) { pet(g, 120, 34, 2, l == Gear::FAILED ? critter::SAD : critter::IDLE); put(g, l == Gear::FAILED ? "Could not join your WiFi. Trying again." : "Joining your WiFi...", W / 2, 132, l == Gear::FAILED ? AMBER : DIM, MID, lgfx::top_center); foot(g, "C back"); break; }
+      if (cheering()) { int hop = now / 200 & 1 ? 6 : 0; pet(g, 100, 28 - hop, 3, critter::HAPPY); for (int i = 0; i < 18; i++) { int x = (i * 59 + 11) % 320, y = 26 + ((i * 43 + (now - cheerAt) / 20) % 118); if (x < 96 || x > 220) g.fillRect(x, y, 4, 4 + i % 3, i % 3 ? i % 3 == 1 ? GREEN : AMBER : VIOLET); } put(g, speech, W / 2, 148, GREEN, MID, lgfx::top_center); break; }
+      put(g, "On a phone or computer on this WiFi, open", 14, 30, DIM); snprintf(s, sizeof s, "http://%s", gear->address()); put(g, s, 14, 47, TEXT, BIG); put(g, "or http://packet-pet.local", 14, 74, DIM);
+      g.fillRoundRect(8, 96, 304, 38, 6, PANEL); put(g, "PIN", 20, 107, DIM); snprintf(s, sizeof s, "%.3s %.3s", w.pin, w.pin + 3); put(g, s, 62, 105, AMBER, BIG);
+      if (gear->checking()) put(g, "checking one device", 302, 108, GREEN, MID, lgfx::top_right); else if (w.wrong) { snprintf(s, sizeof s, "%d wrong PIN%s", w.wrong, w.wrong == 1 ? "" : "s"); put(g, s, 302, 108, RED, MID, lgfx::top_right); } else if (w.used) put(g, "someone is in", 302, 108, GREEN, MID, lgfx::top_right);
+      put(g, "The page closes when you leave this screen.", 14, 142, DIM, SMALL); foot(g, "C close it"); break;
+    }
     case VISIT:
       head(g, "Visiting", RED); pet(g, 120, 40, 2, critter::IDLE);
       for (int i = 0; i < 3; i++) if ((int)(now / 300 % 4) > i) { g.drawArc(160, 82, 52 + i * 14, 50 + i * 14, 330, 30, GREEN); g.drawArc(160, 82, 52 + i * 14, 50 + i * 14, 150, 210, GREEN); }
@@ -222,7 +280,7 @@ void App::drawTools(LGFX_Sprite& g, uint32_t now) {
     if (!v.count) { put(g, "None yet. Run a checkup, and I will", W / 2, 60, DIM, MID, lgfx::top_center); put(g, "remember everyone and spot newcomers.", W / 2, 78, DIM, MID, lgfx::top_center); }
     for (int i = 0; i < 5 && top + i < v.count; i++) {
       const kit::Device& d = v.d[top + i]; int y = 28 + i * 20; if (top + i == row) g.fillRoundRect(4, y - 2, 312, 19, 4, PANEL);
-      snprintf(s, sizeof s, "%u.%u.%u.%u", (unsigned)(d.ip >> 24), (unsigned)(d.ip >> 16 & 255), (unsigned)(d.ip >> 8 & 255), (unsigned)(d.ip & 255)); put(g, s, 12, y, TEXT); mac(s, sizeof s, d.mac); put(g, s, 124, y + 4, DIM, SMALL);
+      snprintf(s, sizeof s, "%u.%u.%u.%u", (unsigned)(d.ip >> 24), (unsigned)(d.ip >> 16 & 255), (unsigned)(d.ip >> 8 & 255), (unsigned)(d.ip & 255)); put(g, s, 12, y, TEXT); if (*book.name(d.mac)) { named(s, book.name(d.mac)); fit(g, s, 124, y, 126, DIM); } else { mac(s, sizeof s, d.mac); put(g, s, 124, y + 4, DIM, SMALL); }
       put(g, !memcmp(d.mac, v.gateway, 6) ? "router" : kit::Register::random(d.mac) ? "private" : "", 310, y, GREEN, MID, lgfx::top_right);
     }
     if (row < v.count) { char o[64] = ""; int n = 0; for (int i = 0; i < lab::NSERV; i++) if (v.d[row].open >> i & 1 && n < 44) n += snprintf(o + n, sizeof o - n, "%s%s", n ? ", " : "", lab::SERVICES[i].name); snprintf(s, sizeof s, "Open: %s", n ? o : "nothing on my list"); fit(g, s, 12, 134, 300, n ? AMBER : GREEN); }
@@ -230,7 +288,7 @@ void App::drawTools(LGFX_Sprite& g, uint32_t now) {
   } else if (mode == LOG) {
     head(g, "Alert log", RED); int n = locker.lines(), top = row / 4 * 4; snprintf(s, sizeof s, "%lu in all", (unsigned long)locker.k.logged); put(g, s, 312, 3, DIM, MID, lgfx::top_right);
     if (!n) put(g, "Nothing has happened. Good.", W / 2, 76, GREEN, MID, lgfx::top_center);
-    for (int i = 0; i < 4 && top + i < n; i++) { const kit::Line& l = locker.k.log[top + i]; int y = 27 + i * 32; if (top + i == row) g.fillRoundRect(4, y - 2, 312, 31, 4, PANEL); put(g, air::alertTitle(l.kind), 12, y - 1, TEXT); when(s, sizeof s, l.when); put(g, s, 308, y + 2, DIM, SMALL, lgfx::top_right); put(g, l.text, 12, y + 16, AMBER, SMALL); }
+    for (int i = 0; i < 4 && top + i < n; i++) { const kit::Line& l = locker.k.log[top + i]; int y = 27 + i * 32; if (top + i == row) g.fillRoundRect(4, y - 2, 312, 31, 4, PANEL); put(g, air::alertTitle(kit::kind(l)), 12, y - 1, l.kind & kit::DONE ? DIM : TEXT); when(s, sizeof s, l.when); put(g, s, 308, y + 2, DIM, SMALL, lgfx::top_right); put(g, l.text, 12, y + 16, AMBER, SMALL); }
     foot(g, "A next   C back");
   } else {
     head(g, "Passphrase", GREEN); pet(g, 120, 24, 2, critter::HAPPY); g.fillRoundRect(8, 104, 304, 30, 6, PANEL); put(g, pass, W / 2, 109, TEXT, BIG, lgfx::top_center);

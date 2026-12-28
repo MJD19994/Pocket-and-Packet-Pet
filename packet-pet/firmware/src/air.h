@@ -72,6 +72,13 @@ inline bool parse(const uint8_t* d, int len, int8_t rssi, uint8_t ch, Frame& f) 
 enum Alert : uint8_t { NO_ALERT, KICK_STORM, FAKE_TWIN, NEW_TWIN, CANARY, FLOOD, KARMA, PWNA, ARP_SWAP, NEW_DEVICE, FOLLOWED, FLIPPER, ALERTS };
 inline const char* alertTitle(uint8_t a) { static const char* const n[] = {"", "Kick-off storm", "Likely fake network", "New access point", "Decoy port touched", "Fake network flood", "One box, many names", "Pwnagotchi nearby", "Router address changed", "New device on your WiFi", "Tracker moving with you", "Flipper Zero nearby"}; return a < ALERTS ? n[a] : ""; }
 
+struct Kick { uint32_t when; uint8_t to[6], from[6], bssid[6]; uint16_t seq, reason; int8_t rssi; uint8_t ch; bool retry, sealed, leave, counted; };
+inline const char* reasonName(uint16_t r) {
+  switch (r) {
+    case 2: return "old login"; case 3: return "leaving"; case 4: return "was idle"; case 5: return "router is full"; case 6: case 7: return "not logged in"; case 8: return "leaving, roaming";
+    case 14: return "bad checksum"; case 15: return "handshake timeout, often a wrong password"; case 16: return "group key timeout"; case 23: return "802.1X login failed"; case 34: return "bad signal"; default: return "";
+  }
+}
 constexpr int MAX_NETS = 160, MAX_TRUST = 12;
 
 class Watch {
@@ -82,9 +89,13 @@ class Watch {
   uint8_t trust[MAX_TRUST][6]; int trusted = 0;
   // the alert waiting to be shown
   Alert alert = NO_ALERT; Net alertNet{}; bool alertHome = false; int alertCount = 0;
-  int kickLimit = 10;                                                    // this many kick-off frames in 10 s is not normal
+  int kickLimit = 10;                                                    // this many kick-offs from one network in 10 s is not normal
+  // Every goodbye heard, also the ones that do not count, and a copy of that list from the last storm. The `kicks` command prints both.
+  static constexpr int HEARD = 64;
+  Kick heard[HEARD] = {}, storm[HEARD] = {}; uint32_t heardAt = 0, stormFrom = 0, storms = 0, stormAt = 0;
 
   void restart(uint32_t now) { count = 0; startedAt = now; memset(met, 0, sizeof met); newAt = 0; memset(news, 0, sizeof news); memset(liar, 0, sizeof liar); }
+  void resume(uint32_t now) { startedAt = now; newAt = 0; memset(news, 0, sizeof news); }        // listens again, and keeps the list
   void setHome(const char* ssid) { strncpy(home, ssid, 32); home[32] = 0; trusted = 0; count = 0; }
   bool isTrusted(const uint8_t* b) const { for (int i = 0; i < trusted; i++) if (!memcmp(trust[i], b, 6)) return true; return false; }
   bool addTrust(const uint8_t* b) { if (isTrusted(b)) return false; if (trusted == MAX_TRUST) return false; memcpy(trust[trusted++], b, 6); return true; }
@@ -94,7 +105,7 @@ class Watch {
   bool feed(const uint8_t* d, int len, int8_t rssi, uint8_t ch, uint32_t now) {
     Frame f; frames++;
     if (!parse(d, len, rssi, ch, f)) return false;
-    if (f.kind == DEAUTH) { kick(f, now); return false; }
+    if (f.kind == DEAUTH) { kick(f, d, rssi, ch, now); return false; }
     static const uint8_t PWN[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD};              // the address every Pwnagotchi announces itself with
     if (!memcmp(f.from, PWN, 6)) { if (!pwnAt || now - pwnAt > 3600000) { pwnAt = now ? now : 1; raise(PWNA); alertNet = f.net; } return false; }
     if (f.kind == PROBE_REPLY) manyNames(f.net, now);
@@ -110,7 +121,7 @@ class Watch {
     nets[i] = n; if (n.home) twin(n);
     return firstTime(n, now);
   }
-  int kicksNow(uint32_t now) const { int n = 0; for (uint32_t t : ring) if (t && now - t < 10000) n++; return n; }
+  int kicksNow(uint32_t now) const { int n = 0; for (const Hit& h : ring) if (h.when && now - h.when < 10000) n++; return n; }
   int tally(uint8_t sec) const { int n = 0; for (int i = 0; i < count; i++) n += nets[i].sec == sec; return n; }
   void clearAlert() { alert = NO_ALERT; }
 
@@ -138,23 +149,38 @@ class Watch {
     if (l->n < NAME_LIMIT) l->name[l->n++] = h;
     if (l->n == NAME_LIMIT && !l->told && raise(KARMA)) { l->told = true; alertCount = NAME_LIMIT; alertNet = n; }
   }
-  uint32_t ring[64] = {0}; int at = 0; uint32_t quietUntil = 0;
+  struct Hit { uint32_t when; uint8_t bssid[6]; } ring[64] = {}; uint32_t at = 0, quietUntil = 0;
   void twin(const Net& n) {
     if (!trusted || isTrusted(n.bssid)) return;                          // nothing to compare with until you have joined once
     Alert a = secStrength(n.sec) < secStrength(homeSec) ? FAKE_TWIN : NEW_TWIN;
     if (alert != NO_ALERT && alert >= a && alert != KICK_STORM && a != FAKE_TWIN) return;
     alert = a; alertNet = n; alertHome = true;
   }
-  void kick(const Frame& f, uint32_t now) {
-    kicks++; ring[at++ & 63] = now ? now : 1;
-    int n = kicksNow(now);
-    if (n >= kickLimit && (int32_t)(now - quietUntil) >= 0) {
-      quietUntil = now + 60000;                                          // one alert a minute is plenty
-      if (alert == FAKE_TWIN) return;
-      alert = KICK_STORM; alertCount = n; memset(&alertNet, 0, sizeof alertNet); memcpy(alertNet.bssid, f.bssid, 6);
-      int i = find(f.bssid); if (i >= 0) alertNet = nets[i];
-      alertHome = isTrusted(f.bssid) || (i >= 0 && nets[i].home);
+  int kicksAt(const uint8_t* b, uint32_t now) const { int n = 0; for (const Hit& h : ring) if (h.when && now - h.when < 10000 && !memcmp(h.bssid, b, 6)) n++; return n; }
+  bool isHome(const uint8_t* b) const { int i = find(b); return isTrusted(b) || (i >= 0 && nets[i].home); }
+  // An ordinary goodbye that nobody answers is sent again up to about ten times, so those copies count once. Only a copy that
+  // says it is one (the retry bit) is skipped: many attack tools send everything with the same number, and that must still count.
+  // The 250 ms run from the first copy, so a stream of "copies" cannot hide either.
+  void kick(const Frame& f, const uint8_t* d, int8_t rssi, uint8_t ch, uint32_t now) {
+    uint32_t t = now ? now : 1; Kick k{}; k.when = t; memcpy(k.to, f.to, 6); memcpy(k.from, f.from, 6); memcpy(k.bssid, f.bssid, 6);
+    k.retry = d[1] >> 3 & 1; k.sealed = d[1] >> 6 & 1; k.leave = d[0] == 0xA0; k.seq = le16(d + 22) >> 4; k.reason = k.sealed ? 0 : le16(d + 24); k.rssi = rssi; k.ch = ch;
+    k.counted = !k.sealed;                                               // sealed: signed by the real router (PMF), so not a fake
+    if (k.retry) for (const Kick& o : heard) if (o.when && o.counted && t - o.when < 250 && o.seq == k.seq && !memcmp(o.to, k.to, 6) && !memcmp(o.from, k.from, 6)) k.counted = false;
+    heard[heardAt++ % HEARD] = k; if (!k.counted) return;
+    kicks++; Hit& h = ring[at++ & 63]; h.when = t; memcpy(h.bssid, f.bssid, 6);
+    // One network has to reach the limit, or several together twice the limit. So a goodbye here and there does not add up to a storm.
+    int n = kicksAt(f.bssid, now), all = kicksNow(now); const uint8_t* b = f.bssid;
+    if (alert == KICK_STORM && !memcmp(alertNet.bssid, b, 6) && n > alertCount) alertCount = n;       // keeps counting while the alert is on screen
+    if (n < kickLimit) {
+      if (all < 2 * kickLimit) return;
+      n = all; for (const Hit& x : ring) if (x.when && now - x.when < 10000 && isHome(x.bssid) && kicksAt(x.bssid, now) >= kickLimit / 2) b = x.bssid;
     }
+    if ((int32_t)(now - quietUntil) < 0) return;
+    quietUntil = now + 60000; storms++; stormAt = t; memcpy(storm, heard, sizeof storm); stormFrom = heardAt;       // one alert a minute is plenty
+    if (alert == FAKE_TWIN) return;
+    alert = KICK_STORM; alertCount = n; memset(&alertNet, 0, sizeof alertNet); memcpy(alertNet.bssid, b, 6);
+    int i = find(b); if (i >= 0) alertNet = nets[i];
+    alertHome = isHome(b);
   }
 };
 

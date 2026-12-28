@@ -2,17 +2,20 @@
 //  gear.cpp - WiFi jobs: scouting, guarding, the checkup, setup page, visits, tags
 //  What it sends, in full:
 //    Scout    nothing at all
-//    Guard    normal traffic to join your own WiFi, ARP questions inside it, a time
+//    Guard    (stays on behind other screens until you stop it) normal traffic to join your own WiFi, ARP questions inside it, a time
 //             request (NTP), and phone alerts if you gave it an address for them
 //    Tags     nothing over Bluetooth, and nothing over WiFi (both only listen)
 //    Meter    nothing at all
 //    Checkup  ARP questions and TCP connects inside your own private subnet
+//    Page     answers on port 80 of your own WiFi and says its name there (mDNS), only while
+//             that screen is open. A time request (NTP), as in Checkup. ARP and TCP connects to one device when you ask for a check
 //    Setup    its own password-protected network, only while that screen is open
 //    Visit    a small ESP-NOW hello, only while that screen is open
 //  It has no code to send kick-off (deauth) frames or fake networks.
 // ============================================================================
 #include <Arduino.h>
 #include <BLE.h>
+#include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include <Preferences.h>
@@ -35,6 +38,7 @@
 #include "config.h"
 #include "gear.h"
 #include "breadboard.h"
+#include "findings_page.h"
 #include "setup_page.h"
 #include "vault.h"
 #ifdef BOARD_PCB
@@ -91,15 +95,21 @@ class RealGear : public Gear {
   // checkup
   lab::Report rep; int prog = 0; uint32_t first = 0, last = 0, me = 0, cursor = 0, stepAt = 0; int phase = 0, tries = 0;
   static constexpr int BATCH = 8; int fds[BATCH]; uint32_t fdIp[BATCH]; int fdServ[BATCH]; int hostI = 0, servI = 0; bool open = false;
+  WiFiUDP* shouts = nullptr; uint32_t shoutAt = 0, swept = 0; int answers = 0; bool again = false;
   WiFiServer* decoys[3] = {nullptr}; uint32_t visitUntil = 0, helloAt = 0;
   // guard: router address, newcomers, clock.  tags and meter
   uint32_t gateAt = 0, sweepAt = 0, sweepIp = 0, placeAt = 0, scanAt = 0; int sweepTry = 0, fixed = 0; uint8_t gateOdd[6] = {0}, gateTold[6] = {0}; int gateSeen = 0; bool clockAsked = false, clockGood = false, ble = false, placing = false; uint32_t perSecond[14] = {0};
   String pushUrl; int zone = 0;
+  // the Fix-it page
+  findings::Gate gate_; findings::Check check; uint32_t usedAt = 0, askAt = 0; int asks = 0, rounds = 0; bool named = false; char addr[16] = "";
 
   void begin(App* a) {
     app = a; rawQ = xQueueCreate(24, sizeof(Raw)); advQ = xQueueCreate(16, sizeof(Adv)); WiFi.persistent(false); WiFi.mode(WIFI_OFF);
     prefs.begin("packetnet", false); ssid = prefs.getString("ssid", ""); pushUrl = prefs.getString("push", ""); zone = prefs.getInt("zone", 0); loadPass();
     kit::Devices v; if (prefs.getBytesLength("devs") == sizeof v && prefs.getBytes("devs", &v, sizeof v) == sizeof v && kit::valid(v)) a->devices.v = v;
+    findings::Notes w; if (prefs.getBytesLength("notes") == sizeof w && prefs.getBytes("notes", &w, sizeof w) == sizeof w && findings::valid(w)) a->book.v = w;
+    findings::Pick d; if (prefs.getBytesLength("first") == sizeof d && prefs.getBytes("first", &d, sizeof d) == sizeof d && findings::valid(d)) a->pick.v = d;
+    kit::Untold t; if (prefs.getBytesLength("untold") == sizeof t && prefs.getBytes("untold", &t, sizeof t) == sizeof t && kit::valid(t)) a->untold = t;
     a->watch.setHome(ssid.c_str()); a->watch.homeSec = prefs.getUChar("sec", air::WPA2);
     size_t n = prefs.getBytesLength("trust"); if (n && n % 6 == 0 && n <= sizeof a->watch.trust) { prefs.getBytes("trust", a->watch.trust, n); a->watch.trusted = n / 6; }
   }
@@ -109,7 +119,11 @@ class RealGear : public Gear {
   const lab::Report& report() override { return rep; }
   const char* portalName() override { return apName; }
   const char* portalPass() override { return apPass; }
-  void saveTrust() override { prefs.putBytes("trust", app->watch.trust, app->watch.trusted * 6); prefs.putUChar("sec", app->watch.homeSec); app->devices.v.sum = kit::checksum(app->devices.v); prefs.putBytes("devs", &app->devices.v, sizeof app->devices.v); }
+  void saveTrust() override { prefs.putBytes("trust", app->watch.trust, app->watch.trusted * 6); prefs.putUChar("sec", app->watch.homeSec); app->devices.v.sum = kit::checksum(app->devices.v); prefs.putBytes("devs", &app->devices.v, sizeof app->devices.v); app->book.v.sum = kit::checksum(app->book.v); prefs.putBytes("notes", &app->book.v, sizeof app->book.v); app->pick.v.sum = kit::checksum(app->pick.v); prefs.putBytes("first", &app->pick.v, sizeof app->pick.v); app->untold.magic = kit::MAGIC; app->untold.sum = kit::checksum(app->untold); prefs.putBytes("untold", &app->untold, sizeof app->untold); }
+  const findings::Gate& gate() override { return gate_; }
+  const char* address() override { snprintf(addr, sizeof addr, "%s", WiFi.localIP().toString().c_str()); return addr; }
+  uint32_t quiet() override { return millis() - usedAt; }
+  bool checking() override { return check.state == findings::Check::BUSY; }
   void forgetWifi() override { prefs.clear(); scrub(); ssid = pass = pushUrl = ""; }
   void stay(int c) override { fixed = c; if (now_ == SCOUT && c) { ch = c; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); } }
   const uint32_t* load() override { return perSecond; }
@@ -123,7 +137,7 @@ class RealGear : public Gear {
     Note* n = new Note(); strncpy(n->url, pushUrl.c_str(), sizeof n->url - 1); strncpy(n->title, title, sizeof n->title - 1); strncpy(n->text, text, sizeof n->text - 1);
     pushing = true; if (xTaskCreate(pushTask, "push", 10240, n, 1, nullptr) != pdPASS) { delete n; pushing = false; }
   }
-  Link link() override { return joined ? UP : (now_ == GUARD || now_ == LAB) ? (tried ? FAILED : JOINING) : DOWN; }
+  Link link() override { return joined ? UP : (now_ == GUARD || now_ == LAB || now_ == WEB) ? (tried ? FAILED : JOINING) : DOWN; }
 
   void job(Job j) override {
     if (j == now_) return;
@@ -133,7 +147,9 @@ class RealGear : public Gear {
     if (j == IDLE) return;
     if (j == SCOUT || j == METER) { fixed = 0; memset(perSecond, 0, sizeof perSecond); packets = 0; app->watch.restart(millis()); WiFi.mode(WIFI_STA); WiFi.disconnect(); ch = 1; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); listen(true, j == METER); }
     if (j == TAGS) startTags();
-    if (j == GUARD || j == LAB) { prog = 0; rep = lab::Report(); phase = 0; join(); }
+    if (j == LAB) { prog = 0; rep = lab::Report(); }          // Guard keeps it: the report may still be on screen when Guard resumes
+    if (j == GUARD || j == LAB) { phase = 0; join(); }
+    if (j == WEB) { gate_.open([] { return esp_random(); }); check = findings::Check(); usedAt = millis(); join(); }
     if (j == VISIT) startVisit();
     if (j == PORTAL) startPortal();
   }
@@ -147,9 +163,10 @@ class RealGear : public Gear {
     switch (now_) {
       case METER: if (now - hopAt > HOP_MS) { uint32_t n = packets * 1000 / (now - hopAt); perSecond[ch] = perSecond[ch] ? (perSecond[ch] * 2 + n) / 3 : n; } [[fallthrough]];
       case SCOUT: if (!fixed && now - hopAt > HOP_MS) { hopAt = now; ch = ch % 13 + 1; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); packets = 0; } break;
-      case GUARD: keepLink(now); if (joined) { decoyLoop(); gateLoop(now); sweepLoop(now); clockLoop(); } break;
+      case GUARD: keepLink(now); if (joined) { decoyLoop(); gateLoop(now); joinLoop(now); sweepLoop(now); clockLoop(); } break;
       case TAGS: tagLoop(now); break;
-      case LAB: keepLink(now); if (joined && prog >= 0 && prog < 100) labStep(now); break;
+      case LAB: keepLink(now); if (joined) clockLoop(); if (joined && prog >= 0 && prog < 100) labStep(now); break;
+      case WEB: keepLink(now); if (joined && web) { clockLoop(); web->handleClient(); if (check.state == findings::Check::BUSY) checkStep(now); } break;
       case VISIT: hello(now); if (helloWaiting) { app->met(helloIn); if (now_ == VISIT) { visitUntil = now + 1500; now_ = IDLE; } } break;
       case PORTAL: if (looking && WiFi.scanComplete() != WIFI_SCAN_RUNNING) { looking = false; collect(WiFi.scanComplete()); } if (web) web->handleClient(); if (saved && now - savedAt > 1200) { app->dirty = true; delay(50); ESP.restart(); } break;
       default: break;
@@ -186,24 +203,28 @@ class RealGear : public Gear {
   }
   void stopAll() {
     closeAll(); for (auto& d : decoys) if (d) { d->end(); delete d; d = nullptr; }
+    if (shouts) { shouts->stop(); delete shouts; shouts = nullptr; }
+    if (named) { MDNS.end(); named = false; }
     if (web) { web->stop(); delete web; web = nullptr; }
+    gate_.close();
     if (ble) { BLE.getScan().stop(); BLE.getScan().resetCallbacks(); BLE.end(); ble = placing = false; xQueueReset(advQ); }
     if (WiFi.getMode() != WIFI_MODE_NULL) { listen(false); esp_now_deinit(); WiFi.disconnect(true); WiFi.softAPdisconnect(true); WiFi.mode(WIFI_OFF); }
     joined = tried = false; helloWaiting = false; visitUntil = 0; if (rawQ) xQueueReset(rawQ);
   }
 
   // ---- your own WiFi ----
-  void join() { WiFi.mode(WIFI_STA); WiFi.setHostname("packet-pet"); WiFi.setAutoReconnect(true); WiFi.begin(ssid.c_str(), pass.c_str()); joinAt = millis(); tried = false; }
+  void join() { WiFi.mode(WIFI_STA); WiFi.setSleep(now_ != WEB); WiFi.setHostname("packet-pet"); WiFi.setAutoReconnect(true); WiFi.begin(ssid.c_str(), pass.c_str()); joinAt = millis(); tried = false; }
   void keepLink(uint32_t now) {
     bool up = WiFi.status() == WL_CONNECTED;
     if (up && !joined) {
-      joined = true; tried = false; ch = WiFi.channel(); app->watch.restart(now); gateAt = now; sweepAt = now + 20000; sweepIp = 0; gateSeen = 0; clockAsked = false;
+      joined = true; tried = false; ch = WiFi.channel(); app->watch.resume(now); gateAt = now; sweepAt = now + 8000; sweepIp = 0; swept = answers = 0; gateSeen = 0; clockAsked = false;
       // The access point that accepted your password is the first one you can trust.
       if (app->watch.addTrust(WiFi.BSSID())) { wifi_ap_record_t ap; if (app->watch.trusted == 1 && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) app->watch.homeSec = fromAuth(ap.authmode); saveTrust(); }
-      if (now_ == GUARD) { listen(true); static const uint16_t P[3] = DECOY_PORTS; for (int i = 0; i < 3; i++) { decoys[i] = new WiFiServer(P[i], 2); decoys[i]->begin(); } }
+      if (now_ == GUARD) { listen(true); static const uint16_t P[3] = DECOY_PORTS; for (int i = 0; i < 3; i++) if (!decoys[i]) { decoys[i] = new WiFiServer(P[i], 2); decoys[i]->begin(); } if (!shouts) { shouts = new WiFiUDP(); shouts->begin(67); } }
+      if (now_ == WEB) { listen(true); if (!web) startPage(); }          // it hears your router's settings, for the Your WiFi part
     }
     if (!up && joined) { joined = false; joinAt = now; }
-    if (!up && now - joinAt > 20000) { tried = true; if (now_ == GUARD) { joinAt = now; WiFi.reconnect(); } }
+    if (!up && now - joinAt > 20000) { tried = true; if (now_ == GUARD || now_ == WEB) { joinAt = now; WiFi.reconnect(); } }
   }
   static uint8_t fromAuth(wifi_auth_mode_t a) {
     switch (a) { case WIFI_AUTH_OPEN: return air::OPEN; case WIFI_AUTH_WEP: return air::WEP; case WIFI_AUTH_WPA_PSK: return air::WPA; case WIFI_AUTH_WPA2_WPA3_PSK: return air::WPA2_3; case WIFI_AUTH_WPA3_PSK: return air::WPA3; case WIFI_AUTH_OWE: return air::OWE; case WIFI_AUTH_WPA2_ENTERPRISE: return air::ENTERPRISE; default: return air::WPA2; }
@@ -226,7 +247,17 @@ class RealGear : public Gear {
     if (memcmp(gateOdd, m, 6)) { memcpy(gateOdd, m, 6); gateSeen = 0; }
     if (++gateSeen == 2 && memcmp(gateTold, m, 6)) { memcpy(gateTold, m, 6); app->routerMoved(m); }            // twice in a row, told once
   }
-  // Asks for every address in your subnet once, slowly, then again ten minutes later.
+  // A device that joins calls out for an address. If it is not a known one, look around in a few seconds instead of waiting for the next round.
+  void joinLoop(uint32_t now) {
+    if (!shouts || now - shoutAt < 250) return;
+    shoutAt = now; static uint8_t b[600]; uint8_t m[6];
+    for (int i = 0; i < 4 && shouts->parsePacket() > 0; i++) {
+      int n = shouts->read(b, sizeof b); if (!lab::joining(b, n, m) || app->devices.find(m) >= 0) continue;
+      Serial.println("an unknown device is joining, looking for it");
+      if (!sweepIp && (!swept || now - swept > 30000)) sweepAt = now + 4000; else again = true;             // busy looking, or just did
+    }
+  }
+  // Asks for every address in your subnet, slowly, then again five minutes later.
   void sweepLoop(uint32_t now) {
     if ((int32_t)(now - sweepAt) < 0) return;
     uint32_t a0, b0; if (!lab::range(lwip_ntohl((uint32_t)WiFi.localIP()), lwip_ntohl((uint32_t)WiFi.subnetMask()), a0, b0)) { sweepAt = now + 600000; return; }
@@ -236,9 +267,11 @@ class RealGear : public Gear {
     LOCK_TCPIP_CORE();
     for (int i = 0; i < BATCH && sweepIp + i <= b0; i++) { ip4_addr_t a = lw(sweepIp + i); eth_addr* e; const ip4_addr_t* f; if (sweepIp + i == mine) continue; if (sweepTry && etharp_find_addr(nif, &a, &e, &f) >= 0) { memcpy(hit[hits].m, e->addr, 6); hit[hits++].ip = sweepIp + i; } else etharp_request(nif, &a); }
     UNLOCK_TCPIP_CORE();
-    for (int i = 0; i < hits; i++) if (app->devices.see(hit[i].m, hit[i].ip)) { app->stranger(hit[i].m, IPAddress(lwip_htonl(hit[i].ip)).toString().c_str()); saveTrust(); }
+    for (int i = 0; i < hits; i++) if (app->devices.see(hit[i].m, hit[i].ip)) { app->newcomer(hit[i].m, hit[i].ip); Serial.printf("new device: %s\n", IPAddress(lwip_htonl(hit[i].ip)).toString().c_str()); saveTrust(); }
+    if (sweepTry == 3) answers += hits;
     sweepAt = now + 300;
-    if (++sweepTry > 2) { sweepTry = 0; sweepIp += BATCH; if (sweepIp > b0) { sweepIp = 0; sweepAt = now + 600000; if (!app->devices.v.learned) { app->devices.v.learned = 1; saveTrust(); } } }
+    // Four looks of 300 ms: a gadget that saves power can take its time to answer.
+    if (++sweepTry > 3) { sweepTry = 0; sweepIp += BATCH; if (sweepIp > b0) { sweepIp = 0; swept = now ? now : 1; sweepAt = now + (again ? 30000 : 300000); again = false; app->devices.looked(); Serial.printf("looked around: %d devices answered, %d known\n", answers, app->devices.v.count); answers = 0; if (!app->devices.v.learned) { app->devices.v.learned = 1; saveTrust(); } } }
   }
   void clockLoop() {
     if (!clockAsked) { clockAsked = true; clockGood = false; configTime(0, 0, "pool.ntp.org", "time.nist.gov"); }
@@ -288,22 +321,29 @@ class RealGear : public Gear {
       return;
     }
     if (phase == 2) {
-      if (!open) {
-        bool any = false;
-        for (int i = 0; i < BATCH; i++) { fds[i] = -1; if (hostI < rep.hosts) { knock(i, hostI, servI); any = true; if (++servI == lab::NSERV) { servI = 0; hostI++; } } }
-        if (!any) { prog = 100; for (int i = 0; i < rep.hosts; i++) { int d = app->devices.find(macs[i]); if (d >= 0) app->devices.v.d[d].open = rep.h[i].open; } app->devices.v.learned = 1; printReport(); return; }
-        open = true; stepAt = now; prog = 40 + 59 * hostI / (rep.hosts ? rep.hosts : 1); return;
-      }
-      fd_set w; FD_ZERO(&w); int mx = -1; for (int f : fds) if (f >= 0) { FD_SET(f, &w); if (f > mx) mx = f; }
-      timeval tv = {0, 0};
-      if (mx >= 0 && select(mx + 1, nullptr, &w, nullptr, &tv) > 0)
-        for (int i = 0; i < BATCH; i++) if (fds[i] >= 0 && FD_ISSET(fds[i], &w)) { int e = 0; socklen_t n = sizeof e; getsockopt(fds[i], SOL_SOCKET, SO_ERROR, &e, &n); if (!e) rep.h[fdIp[i]].open |= 1 << fdServ[i]; close(fds[i]); fds[i] = -1; }
-      bool left = false; for (int f : fds) left |= f >= 0;
-      if (!left || now - stepAt > 700) closeAll();
+      if (!knocks(now)) { prog = 40 + 59 * hostI / (rep.hosts ? rep.hosts : 1); return; }
+      for (int i = 0; i < rep.hosts; i++) { app->book.result(macs[i], rep.h[i].open, clock(), app->devices); rep.h[i].fine = app->book.fine(macs[i]); }
+      app->devices.v.learned = 1; prog = 100; printReport();
     }
   }
+  // Tries every port on the list, on every device in the report, eight at a time. True when all of them are done.
+  bool knocks(uint32_t now) {
+    if (!open) {
+      bool any = false;
+      for (int i = 0; i < BATCH; i++) { fds[i] = -1; if (hostI < rep.hosts) { knock(i, hostI, servI); any = true; if (++servI == lab::NSERV) { servI = 0; hostI++; } } }
+      if (!any) return true;
+      open = true; stepAt = now; return false;
+    }
+    fd_set w; FD_ZERO(&w); int mx = -1; for (int f : fds) if (f >= 0) { FD_SET(f, &w); if (f > mx) mx = f; }
+    timeval tv = {0, 0};
+    if (mx >= 0 && select(mx + 1, nullptr, &w, nullptr, &tv) > 0)
+      for (int i = 0; i < BATCH; i++) if (fds[i] >= 0 && FD_ISSET(fds[i], &w)) { int e = 0; socklen_t n = sizeof e; getsockopt(fds[i], SOL_SOCKET, SO_ERROR, &e, &n); if (!e) rep.h[fdIp[i]].open |= 1 << fdServ[i]; close(fds[i]); fds[i] = -1; }
+    bool left = false; for (int f : fds) left |= f >= 0;
+    if (!left || now - stepAt > 700) closeAll();
+    return false;
+  }
   uint8_t macs[lab::MAX_HOSTS][6];
-  void addHost(uint32_t ip, const uint8_t* mac) { for (int i = 0; i < rep.hosts; i++) if (rep.h[i].ip == ip) return; if (rep.hosts == lab::MAX_HOSTS) { rep.full = true; return; } memcpy(macs[rep.hosts], mac, 6); rep.h[rep.hosts++] = {ip, 0}; if (app->devices.see(mac, ip)) app->locker.write(air::NEW_DEVICE, IPAddress(lwip_htonl(ip)).toString().c_str(), clock()); }
+  void addHost(uint32_t ip, const uint8_t* mac) { for (int i = 0; i < rep.hosts; i++) if (rep.h[i].ip == ip) return; if (rep.hosts == lab::MAX_HOSTS) { rep.full = true; return; } memcpy(macs[rep.hosts], mac, 6); rep.h[rep.hosts++] = {ip, 0}; if (app->devices.see(mac, ip)) app->newcomer(mac, ip); }
   void knock(int i, int host, int serv) {
     if (!lab::isPrivate(rep.h[host].ip)) return;
     int f = socket(AF_INET, SOCK_STREAM, 0); if (f < 0) return;
@@ -319,6 +359,68 @@ class RealGear : public Gear {
   void printReport() {
     Serial.printf("Checkup: %d devices, grade %c\n", rep.hosts, rep.grade());
     for (int i = 0; i < rep.hosts; i++) { Serial.printf("  %s", IPAddress(lwip_htonl(rep.h[i].ip)).toString().c_str()); for (int s = 0; s < lab::NSERV; s++) if (rep.h[i].open >> s & 1) Serial.printf("  %s(%u)", lab::SERVICES[s].name, lab::SERVICES[s].port); Serial.println(); }
+  }
+
+  // ---- the Fix-it page: on your own WiFi, behind the PIN on the screen ----
+  bool allowed(bool changes) {
+    // Other websites cannot send this header to us, so they cannot press buttons in your name.
+    if (changes && web->header("X-Pet") != "1") { web->send(403, "text/plain", "Use the pet's own page"); return false; }
+    if (!gate_.knows(web->header("Cookie").c_str())) { web->send(401, "text/plain", "PIN needed"); return false; }
+    usedAt = millis(); return true;
+  }
+  void sendState() { web->sendHeader("Cache-Control", "no-store"); web->send(200, "application/json", app->pageJson(check).c_str()); }
+  void startPage() {
+    named = MDNS.begin("packet-pet"); if (named) MDNS.addService("http", "tcp", 80);
+    web = new WebServer(80); static const char* KEEP[] = {"Cookie", "X-Pet"}; web->collectHeaders(KEEP, 2);
+    web->on("/", HTTP_GET, [this]() {
+      web->sendHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      web->sendHeader("Cache-Control", "no-store"); web->sendHeader("Referrer-Policy", "no-referrer"); web->send_P(200, "text/html", findings::PAGE);
+    });
+    web->on("/pin", HTTP_POST, [this]() {
+      if (web->header("X-Pet") != "1") { web->send(403, "text/plain", "Use the pet's own page"); return; }
+      uint32_t now = millis(); if (gate_.locked(now)) { web->send(429, "text/plain", "Too many wrong PINs. Wait half a minute."); return; }
+      if (!gate_.enter(web->arg("pin").c_str(), now)) { web->send(403, "text/plain", "That is not the PIN on the screen."); return; }
+      usedAt = now; web->sendHeader("Set-Cookie", String("pet=") + gate_.key + "; Path=/; HttpOnly; SameSite=Strict"); web->send(200, "text/plain", "ok");
+    });
+    web->on("/state", HTTP_GET, [this]() { if (allowed(false)) sendState(); });
+    web->on("/do", HTTP_POST, [this]() {
+      if (!allowed(true)) return;
+      String what = web->arg("what"), id = web->arg("id"), name = web->arg("name"); int bit = web->hasArg("bit") ? web->arg("bit").toInt() : -1; bool on = web->arg("on") == "1";
+      if (what == "check" ? !startCheck(id.c_str()) : !findings::act(app->forPage(), what.c_str(), id.c_str(), bit, on, name.c_str())) { web->send(400, "text/plain", "That did not work. Refresh the page and try again."); return; }
+      if (what == "fine" && on) { int left = findings::left(app->devices, app->book).red; app->cheer(left || !(bit >= 0 && bit < lab::NSERV && lab::SERVICES[bit].risk == 2) || id == "wifi" ? "good, one less" : "phew, all checked!", false); }
+      if (what == "done") app->dirty = true; else if (what != "check") saveTrust();
+      sendState();
+    });
+    web->on("/backup", HTTP_GET, [this]() { if (allowed(false)) { web->sendHeader("Cache-Control", "no-store"); web->send(200, "text/plain", app->backupText().c_str()); } });
+    web->on("/restore", HTTP_POST, [this]() {
+      if (!allowed(true)) return;
+      if (!app->restore(web->arg("save").c_str())) { web->send(400, "text/plain", "That file is damaged, or from another version. Nothing was changed."); return; }
+      sendState();
+    });
+    web->onNotFound([this]() { web->send(404, "text/plain", "Not here"); });
+    web->begin();
+  }
+  bool startCheck(const char* id) {
+    uint8_t m[6]; if (check.state == findings::Check::BUSY || !findings::hexMac(id, m)) return false;
+    int d = app->devices.find(m); uint32_t a, b, mine = lwip_ntohl((uint32_t)WiFi.localIP()); if (d < 0 || !lab::range(mine, lwip_ntohl((uint32_t)WiFi.subnetMask()), a, b)) return false;
+    uint32_t ip = app->devices.v.d[d].ip; if (ip < a || ip > b || ip == mine) return false;
+    check = findings::Check(); check.state = findings::Check::BUSY; memcpy(check.mac, m, 6); rep = lab::Report(); rep.hosts = 1; rep.h[0].ip = ip; phase = 1; asks = rounds = 0; hostI = servI = 0; open = false; return true;
+  }
+  // First: is it still there, and is it the same device? Then the ports, twice, because a sleepy device can miss the first knock.
+  void checkStep(uint32_t now) {
+    if (phase == 1) {
+      if (asks && now - askAt < 250) return;
+      netif* nif = netif_default; if (!nif) return;
+      ip4_addr_t a = lw(rep.h[0].ip); eth_addr* e; const ip4_addr_t* f; uint8_t m[6]; bool got = false;
+      LOCK_TCPIP_CORE(); if (!asks) etharp_cleanup_netif(nif); else if (etharp_find_addr(nif, &a, &e, &f) >= 0) { memcpy(m, e->addr, 6); got = true; } if (!got) etharp_request(nif, &a); UNLOCK_TCPIP_CORE();
+      askAt = now; asks++; if (got) { if (memcmp(m, check.mac, 6)) check.state = findings::Check::MOVED; else phase = 2; } else if (asks > 12) check.state = findings::Check::SILENT;
+      return;
+    }
+    if (!knocks(now)) return;
+    if (++rounds < 2) { hostI = servI = 0; return; }
+    int d = app->devices.find(check.mac); uint16_t was = d < 0 ? 0 : app->devices.v.d[d].open;
+    app->book.result(check.mac, rep.h[0].open, clock(), app->devices); check.closed = kit::Locker::count(was & ~rep.h[0].open); check.state = findings::Check::DONE; saveTrust();
+    if (check.closed) app->cheer("you fixed it!", true);
   }
 
   // ---- visits ----
@@ -357,7 +459,7 @@ class RealGear : public Gear {
     web->on("/save", HTTP_POST, [this]() {
       String s = web->arg("ssid"), p = web->arg("pass"); if (!s.length() || s.length() > 32 || p.length() > vault::MOST) { web->send(400, "text/plain", "Check the name and password"); return; }
       if (!storePass(s, p)) { web->send(500, "text/plain", "The password could not be encrypted, so it was not saved. Restart the pet and set up the WiFi again."); return; }
-      prefs.putString("ssid", s); prefs.remove("trust"); prefs.remove("sec"); prefs.remove("devs"); String u = web->arg("push"); prefs.putString("push", u.length() <= 150 ? u : String()); prefs.putInt("zone", constrain(web->arg("zone").toInt(), -840, 840));
+      if (s != ssid) { prefs.remove("notes"); prefs.remove("first"); } prefs.putString("ssid", s); prefs.remove("trust"); prefs.remove("sec"); prefs.remove("devs"); prefs.remove("untold"); String u = web->arg("push"); prefs.putString("push", u.length() <= 150 ? u : String()); prefs.putInt("zone", constrain(web->arg("zone").toInt(), -840, 840));
       web->send(200, "text/html", "<meta name=viewport content='width=device-width'><body style='font:18px system-ui;background:#0c101a;color:#e2eaf4;padding:30px'>Saved. The pet is restarting."); saved = true; savedAt = millis();
     });
     web->onNotFound([this]() { web->sendHeader("Location", "http://192.168.4.1/"); web->send(302, "text/plain", ""); });

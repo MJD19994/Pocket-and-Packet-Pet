@@ -13,7 +13,7 @@ namespace critter {
 
 constexpr int N = 40;                                   // grid size
 enum Colour : uint8_t { CLEAR, INK, BODY, ACCENT, WHITE };
-enum Mood : uint8_t { IDLE, HAPPY, SAD, EAT, SLEEP, SICK, REFUSE, ANGRY };
+enum Mood : uint8_t { IDLE, HAPPY, SAD, EAT, SLEEP, SICK, REFUSE, ANGRY, WORRIED, GLANCE_L, GLANCE_R, YAWN };
 
 enum Form : uint8_t {
   // Pocket Pet
@@ -71,23 +71,26 @@ struct Builder {
 inline void face(Grid& g, float ey, float dx, Mood m, int frame, bool big, float dy) {
   int y = (int)lroundf(ey + dy);
   bool shut = m == SLEEP || (m == IDLE && frame == 3);
-  int look = m == REFUSE ? (frame & 1 ? 2 : -2) : 0;
+  int look = m == REFUSE ? (frame & 1 ? 2 : -2) : m == GLANCE_L ? -2 : m == GLANCE_R ? 2 : 0;
   for (int s = -1; s <= 1; s += 2) {
     int x = (int)lroundf(20 + s * dx) + look;
     if (m == HAPPY) { g.dot(x - 1, y + 1, INK); g.dot(x, y, INK); g.dot(x + 1, y + 1, INK); }
     else if (m == SICK) { g.dot(x - 1, y - 1, INK); g.dot(x + 1, y - 1, INK); g.dot(x, y, INK); g.dot(x - 1, y + 1, INK); g.dot(x + 1, y + 1, INK); }
-    else if (shut || m == REFUSE) { for (int i = -1; i <= 1; i++) g.dot(x + i, y, INK); }
+    else if (shut || m == REFUSE || m == YAWN) { for (int i = -1; i <= 1; i++) g.dot(x + i, y, INK); }
     else {
       for (int i = 0; i < 2; i++) for (int j = -1; j <= (big ? 2 : 1); j++) g.dot(x - (s < 0) + i, y + j, INK);
       if (big) g.dot(x - (s < 0) + 1, y - 1, WHITE);
       if (m == SAD && frame & 1) { g.dot(x, y + 3, INK); g.dot(x, y + 4, INK); }
       if (m == ANGRY) { g.dot(x + s, y - 3, INK); g.dot(x, y - 2, INK); g.dot(x - s, y - 2, INK); }
+      if (m == WORRIED) { g.dot(x + s * 2, y - 2, INK); g.dot(x + s, y - 3, INK); g.dot(x, y - 3, INK); g.dot(x - s, y - 4, INK); }
     }
   }
   int my = y + (big ? 5 : 4), mx = 20 + look;
   if (m == HAPPY || (m == EAT && frame & 1)) { g.blob(mx, my, 2.2f, 1.6f, 2, INK); }
   else if (m == SAD || m == SICK || m == ANGRY) { g.dot(mx - 2, my + 1, INK); for (int i = -1; i <= 1; i++) g.dot(mx + i, my, INK); g.dot(mx + 2, my + 1, INK); }
   else if (m == SLEEP) { g.dot(mx, my, INK); g.dot(mx + 1, my, INK); }
+  else if (m == YAWN) g.blob(mx, my + 1, 2.2f, frame & 1 ? 2.8f : 1.8f, 2, INK);
+  else if (m == WORRIED) { for (int i = -2; i <= 2; i++) g.dot(mx + i, my + (i & 1), INK); }
   else { g.dot(mx - 2, my - 1, INK); for (int i = -1; i <= 1; i++) g.dot(mx + i, my, INK); g.dot(mx + 2, my - 1, INK); }
 }
 

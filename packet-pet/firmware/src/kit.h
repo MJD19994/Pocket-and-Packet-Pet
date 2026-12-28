@@ -24,6 +24,8 @@ constexpr int THEMES = 5; static const Ware THEME[THEMES] = {{"Midnight", 0}, {"
 struct Line { uint32_t when; uint8_t kind; char text[35]; };               // when = seconds since 1970, 0 = clock not set
 struct Past { uint32_t when; uint8_t grade, hosts, red, yellow; };
 constexpr int LINES = 24, PASTS = 8;
+constexpr uint8_t DONE = 0x80;                                                // set in Line.kind once you mark an alert as done on the Fix-it page
+inline uint8_t kind(const Line& l) { return l.kind & ~DONE; }
 
 struct Kit {
   uint32_t magic; uint16_t version, bits; uint32_t badges, guardMin;
@@ -81,17 +83,26 @@ struct Device { uint8_t mac[6]; uint16_t open; uint32_t ip; };
 constexpr int MAX_DEVICES = 48;
 struct Devices { uint32_t magic; uint8_t count, learned, gateway[6]; Device d[MAX_DEVICES]; uint32_t sum; };
 inline bool valid(const Devices& v) { return v.magic == MAGIC && v.count <= MAX_DEVICES && v.sum == checksum(v); }
+// New devices that still have to get their alert: a Checkup may find them, or another alert may be on screen. Saved, so a restart loses none.
+struct Untold { uint32_t magic; uint8_t count, spare[3]; struct { uint8_t mac[6]; uint16_t spare; uint32_t ip; } d[8]; uint32_t sum; };
+inline bool valid(const Untold& v) { return v.magic == MAGIC && v.count <= 8 && v.sum == checksum(v); }
 class Register {
  public:
-  Devices v{};
-  void clear() { memset(&v, 0, sizeof v); v.magic = MAGIC; }
+  Devices v{}; uint8_t age[MAX_DEVICES] = {0};              // age: complete looks around since this one last answered. Not saved.
+  void clear() { memset(&v, 0, sizeof v); v.magic = MAGIC; memset(age, 0, sizeof age); }
+  void looked() { for (uint8_t& a : age) if (a < 255) a++; }
   int find(const uint8_t* mac) const { for (int i = 0; i < v.count; i++) if (!memcmp(v.d[i].mac, mac, 6)) return i; return -1; }
   // Returns true when this one is new and the list had already been learned.
   bool see(const uint8_t* mac, uint32_t ip) {
-    int i = find(mac); if (i >= 0) { v.d[i].ip = ip; return false; }
-    if (v.count == MAX_DEVICES) return false;
+    int i = find(mac); if (i >= 0) { v.d[i].ip = ip; age[i] = 0; return false; }
+    if (v.count == MAX_DEVICES) {                           // full: the one gone longest makes room, made-up addresses first
+      int old = -1, best = 1; for (int k = 0; k < v.count; k++) { int s = age[k] < 2 || !memcmp(v.d[k].mac, v.gateway, 6) ? 0 : age[k] + (random(v.d[k].mac) ? 256 : 0); if (s > best) { best = s; old = k; } }
+      if (old < 0) return false; drop(v.d[old].mac);
+    }
+    age[v.count] = 0;
     Device& d = v.d[v.count++]; memcpy(d.mac, mac, 6); d.ip = ip; d.open = 0; return v.learned;
   }
+  void drop(const uint8_t* mac) { int i = find(mac); if (i < 0) return; for (v.count--; i < v.count; i++) { v.d[i] = v.d[i + 1]; age[i] = age[i + 1]; } memset(&v.d[v.count], 0, sizeof(Device)); }
   static bool random(const uint8_t* mac) { return mac[0] & 2; }           // phones make these up for privacy
 };
 }  // namespace kit

@@ -129,7 +129,9 @@ For a printer with one color, use the three files in [`One-color buttons`](case/
 
 # Flash it
 
-You need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable. The T-Display-S3 build has been flashed this way.
+**The easy way:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer, plug in the board and pick your pet. Its update button keeps the pet you have.
+
+**To build it yourself,** you need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable. The T-Display-S3 build has been flashed this way.
 The pioarduino IDE extension is an alternative, but do not install both.
 
 1. Download this repo with Git, or with **Code > Download ZIP** and unpack it. Keep all of it, because the firmware also uses the `shared` folder. Open `packet-pet/firmware` in VS Code.

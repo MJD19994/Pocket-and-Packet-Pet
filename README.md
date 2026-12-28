@@ -78,7 +78,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 
 1. **Pick a pet.** Its page has the parts list, wiring and assembly: [Pocket Pet](pocket-pet/README.md) or [Packet Pet](packet-pet/README.md).
 2. **Print the case.** The STL files are here: [case for Pocket Pet and Packet Pet](packet-pet/case), [egg for Pocket Pet Lite](pocket-pet/case-lite). The current versions have not been test-printed yet.
-3. **Install the firmware** with VS Code and PlatformIO. The steps are on each pet's page.
+3. **Install the firmware** from your browser with the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/), in Chrome or Edge on a computer. To build it yourself with VS Code and PlatformIO, follow the steps on each pet's page.
 
 > [!WARNING]
 > Check the battery's polarity with a meter before you plug it in. Battery plugs are not standard, and a swapped one destroys the board.

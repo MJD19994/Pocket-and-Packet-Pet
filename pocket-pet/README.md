@@ -83,7 +83,9 @@ The same parts, wires and case as the off-the-shelf Packet Pet, so follow [Build
 
 ## Flash it
 
-You need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable.
+**The easy way:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer, plug in the board and pick your pet. Its update button keeps the pet you have.
+
+**To build it yourself,** you need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable.
 The pioarduino IDE extension is an alternative, but do not install both. Flashing replaces whatever is on the board, including Packet Pet.
 
 1. Download this repo with Git, or with **Code > Download ZIP** and unpack it. Keep all of it, because the firmware also uses the `shared` folder.
@@ -173,7 +175,11 @@ The files are in [`case-lite`](case-lite). **It has not been test-printed yet.**
 
 # Flash Lite
 
-Do this before closing the case. You need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable.
+Do this before closing the case, with the battery switch **off**.
+
+**The easy way:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer, plug in the board and pick your pet. This has not been tried on a real Lite yet.
+
+**To build it yourself,** you need [Git](https://git-scm.com/downloads), VS Code with the PlatformIO extension, and a USB-C *data* cable.
 The pioarduino IDE extension is an alternative, but do not install both.
 
 1. Download this repo with Git, or with **Code > Download ZIP** and unpack it. Keep all of it, because the firmware also uses the `shared` folder. Open `pocket-pet/firmware` in VS Code.

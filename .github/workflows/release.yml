@@ -1,6 +1,7 @@
 # Builds the firmware files and puts them in a DRAFT release. A person looks it over and publishes it on GitHub.
 # Start it by pushing a version tag such as v0.2.0, or from the Actions tab with a version.
 # Edit .github/release_notes.md first: it becomes the release's text.
+# The web flasher has its own copy: change the version in flasher/builds.json and run the Web flasher workflow.
 name: Draft release
 on:
   push:

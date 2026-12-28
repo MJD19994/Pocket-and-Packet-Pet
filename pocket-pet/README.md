@@ -27,7 +27,7 @@ It comes in two versions with the same pet, rules and games:
 
 </details>
 
-**Status: beta. Neither version has been confirmed on a real board yet.** Both compile and pass their tests on a PC. The pictures are drawn by the real firmware code on a PC.
+**Status: beta, and still being tested.** The color version installs and runs on a real T-Display-S3, but its features have not all been checked there. Lite has not run on a real board yet. Both compile and pass their tests on a PC. The pictures are drawn by the real firmware code on a PC.
 
 # What it can do
 

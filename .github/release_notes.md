@@ -6,7 +6,7 @@ The first beta of Pocket Pet and Packet Pet. Things will change, and some of it 
 |---|---|---|
 | **Packet Pet** (T-Display-S3) | Starts up, menu, WiFi setup | Checkup and alerts. No alert has been checked against real radio traffic |
 | **Packet Pet** (breadboard) | Nothing yet | Everything. It builds, and it runs the same code |
-| **Pocket Pet** (color) | Nothing yet | Everything. It builds and passes its tests on a PC |
+| **Pocket Pet** (color, T-Display-S3) | Installs and runs | Its features one by one. They pass their tests on a PC |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
 The v0.3 case and the Lite's egg case have not been test-printed yet. Pets visiting each other has not been tried on real boards.

@@ -1,0 +1,67 @@
+{
+  "version": "v0.2.0-beta.1",
+  "builds": [
+    {
+      "id": "packet-pet",
+      "name": "Packet Pet",
+      "color": "red",
+      "picture": "packet_pet_screens.gif",
+      "for": "For pen testers and home-lab people. It lives on WiFi and keeps watch over yours.",
+      "board": "LilyGO T-Display-S3",
+      "tested": true,
+      "state": "Runs on a real board",
+      "chip": "ESP32-S3",
+      "flashMB": 16,
+      "saves": "packetpet",
+      "source": "packet-pet/firmware",
+      "env": "tdisplay_s3"
+    },
+    {
+      "id": "pocket-pet",
+      "name": "Pocket Pet",
+      "color": "mint",
+      "picture": "pocket_pet_screens.gif",
+      "for": "For everyone. Hatch it, feed it, spoil it, and see which of eight adults it becomes.",
+      "board": "LilyGO T-Display-S3",
+      "tested": true,
+      "state": "Runs on a real board",
+      "chip": "ESP32-S3",
+      "flashMB": 16,
+      "saves": "pocketpet",
+      "source": "pocket-pet/firmware",
+      "env": "tdisplay_s3"
+    },
+    {
+      "id": "pocket-pet-lite",
+      "name": "Pocket Pet Lite",
+      "color": "lilac",
+      "picture": "lite_screen.png",
+      "for": "The same pet in black and white, on a small screen that is always on.",
+      "board": "Seeed XIAO ESP32C3",
+      "tested": false,
+      "state": "Not tried on a real board yet",
+      "chip": "ESP32-C3",
+      "flashMB": 4,
+      "saves": "pocketpet",
+      "source": "pocket-pet/firmware",
+      "env": "xiao_c3"
+    },
+    {
+      "id": "packet-pet-breadboard",
+      "name": "Packet Pet, breadboard version",
+      "color": "red",
+      "extra": true,
+      "for": "For a bare ESP32-S3 R8 board with a separate SPI screen, wired as on Packet Pet's page.",
+      "board": "ESP32-S3 board with R8 memory",
+      "tested": false,
+      "state": "Not tried on a real board yet",
+      "chip": "ESP32-S3",
+      "flashMB": 4,
+      "needsPsram": true,
+      "anyPort": true,
+      "saves": "packetpet",
+      "source": "packet-pet/firmware",
+      "env": "breadboard_s3"
+    }
+  ]
+}

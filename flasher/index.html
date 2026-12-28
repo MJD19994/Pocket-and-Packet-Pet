@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Pocket Pet or Packet Pet</title>
+<meta name="description" content="Put Pocket Pet or Packet Pet on a board from your browser. No coding tools needed.">
+<style>
+:root { color-scheme: dark; --bg: #17152b; --panel: #221f3d; --line: #3a3660; --text: #f1eefc; --soft: #b9b3da; --mint: #5fe0bb; --red: #ff6b6b; --lilac: #b79cff; --gold: #ffc857; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1000px; margin: 0 auto; padding: 0 20px 64px; }
+header img { display: block; width: 100%; height: auto; border-radius: 0 0 18px 18px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 28px 0 6px; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0 0 12px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+a { color: var(--mint); }
+.lead { color: var(--soft); }
+section { margin-top: 32px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.card { --own: var(--mint); display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 14px; background: var(--panel); border: 2px solid var(--line); border-radius: 18px; }
+.card.red { --own: var(--red); } .card.lilac { --own: var(--lilac); }
+.card:not(:disabled):hover { border-color: var(--own); }
+.card[aria-pressed=true] { border-color: var(--own); background: color-mix(in srgb, var(--own) 14%, var(--panel)); opacity: 1; }
+.card strong { font-size: 19px; color: var(--own); }
+.screen { display: flex; justify-content: center; aspect-ratio: 32 / 17; background: #0d0c1a; border-radius: 10px; overflow: hidden; margin-bottom: 6px; }
+.screen img { height: 100%; max-width: 100%; image-rendering: pixelated; }
+.for { color: var(--soft); font-size: 15px; flex: 1; }
+.needs { font-size: 14px; }
+.state { font-size: 14px; color: var(--gold); } .state.ok { color: var(--mint); }
+details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+summary { cursor: pointer; }
+details > :not(summary) { margin-top: 10px; }
+#extras .card { max-width: 420px; }
+ol { margin: 0 0 16px; padding-left: 22px; } li { margin-bottom: 6px; max-width: 66ch; }
+.main { background: var(--mint); color: #10241e; border: 0; border-radius: 12px; padding: 12px 22px; font-weight: 650; }
+.plain { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 11px 18px; }
+.danger { background: var(--red); color: #2b0a0a; border: 0; border-radius: 12px; padding: 12px 22px; font-weight: 650; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.note { margin: 14px 0 0; } .note.bad { color: #ff9b9b; } .note.warn { color: var(--gold); } .note.good { color: var(--mint); }
+.ask { margin-top: 16px; padding: 16px; border: 1px solid var(--red); border-radius: 12px; }
+.bar { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.track { flex: 1; height: 14px; background: #0d0c1a; border-radius: 7px; overflow: hidden; }
+#fill { height: 100%; width: 0; background: var(--mint); }
+#percent { width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+pre { background: #0d0c1a; border-radius: 10px; padding: 12px; max-height: 260px; overflow: auto; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+footer { margin-top: 40px; color: var(--soft); font-size: 14px; }
+@media (max-width: 760px) { .cards { grid-template-columns: 1fr; } h1 { font-size: 25px; } .row button { width: 100%; } }
+</style>
+</head>
+<body>
+<main>
+<header><img src="banner.jpg" width="1920" height="930" alt="A red Packet Pet, a lilac Pocket Pet Lite and a mint green Pocket Pet"></header>
+
+<h1>Install a pet from your browser</h1>
+<p class="lead">Plug in the board, pick a pet and press a button. Updating keeps the pet you already have. This is <span id="version">a beta</span>, and still being tested.</p>
+<p id="no-serial" class="note bad" hidden>This browser can't talk to USB boards. Open this page in Chrome or Edge on a Windows, Mac or Linux computer. Phones and tablets won't work.</p>
+
+<section>
+<h2>1. Pick a pet</h2>
+<div id="cards" class="cards"></div>
+<details><summary>Building on a breadboard?</summary><div id="extras"></div></details>
+</section>
+
+<section id="connect-step" class="panel">
+<h2>2. Connect the board</h2>
+<ol>
+<li>If a battery is fitted, slide its switch off.</li>
+<li>Plug the board (<span id="which">see the pet above</span>) into this computer with a USB-C <em>data</em> cable. Charge-only cables won't work.</li>
+<li>Press the button. In the list that opens, pick <strong>USB JTAG/serial debug unit</strong> and press Connect. It may also be called USB Serial Device.</li>
+</ol>
+<button id="connect" class="main" type="button" disabled>Pick a pet first</button>
+<p id="connect-note" class="note" role="status" hidden></p>
+<details id="stuck"><summary>The board does not answer, or is not in the list</summary>
+<ol>
+<li>Try another cable and plug straight into the computer, not through a hub.</li>
+<li>Close anything else that uses the board, such as a serial monitor.</li>
+<li>Unplug the board. Hold its <strong>BOOT</strong> button while you plug it back in, then let go and connect again. In Packet Pet's printed case, BOOT is behind the small hole to the lower right of the screen. Press it gently with a paper clip.</li>
+</ol>
+</details>
+</section>
+
+<section id="install-step" class="panel" hidden>
+<h2>3. Install</h2>
+<p><strong>Board found:</strong> <span id="found"></span></p>
+<p id="saved"></p>
+<p id="same" class="lead"></p>
+<div class="row"><button id="go" class="main" type="button" hidden>Install</button><button id="fresh" class="plain" type="button" hidden>Start over with a new pet</button></div>
+<div id="fresh-ask" class="ask" hidden>
+<p><strong>Erase the saved pet?</strong> This removes every pet saved on this board, with its progress and WiFi settings. It can't be undone.</p>
+<div class="row"><button id="fresh-yes" class="danger" type="button">Erase and install</button><button id="fresh-no" class="plain" type="button">Keep my pet</button></div>
+</div>
+<div id="bar" class="bar" role="progressbar" aria-label="Installing" aria-valuemin="0" aria-valuemax="100" hidden><div class="track"><div id="fill"></div></div><span id="percent">0%</span></div>
+<p id="install-note" class="note" role="status" hidden></p>
+</section>
+
+<section id="done-step" class="panel" hidden>
+<h2 id="done-title"></h2>
+<p id="done-save" class="note"></p>
+<p class="note">The board restarts by itself. If its screen stays dark, unplug it and plug it back in.</p>
+<div class="row"><button id="again" class="plain" type="button">Install on another board</button></div>
+</section>
+
+<details><summary>Technical log</summary><button id="copy" class="plain" type="button">Copy</button><pre id="log"></pre></details>
+
+<footer>Everything happens between this page and your board. Nothing about your pet is sent anywhere.
+<a href="https://github.com/MJD19994/Pocket-and-Packet-Pet">Parts, wiring, cases and source code</a>.
+Installing uses Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a>.
+<a href="https://github.com/MJD19994/Pocket-and-Packet-Pet/blob/main/THIRD_PARTY.md">Licenses of other people's work</a>.</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

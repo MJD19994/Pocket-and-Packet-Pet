@@ -1,0 +1,36 @@
+# Builds the firmware and puts the web flasher online. It only runs when someone starts it by hand:
+# Actions > Web flasher > Run workflow. Before the first run: Settings > Pages > Source > GitHub Actions.
+name: Web flasher
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: pages
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install platformio
+      - run: node flasher/test.mjs
+      - run: pio run -d packet-pet/firmware -e tdisplay_s3 -e breadboard_s3
+      - run: pio run -d pocket-pet/firmware -e tdisplay_s3 -e xiao_c3
+      - run: python flasher/pack.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: flasher/dist/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - id: go
+        uses: actions/deploy-pages@v5

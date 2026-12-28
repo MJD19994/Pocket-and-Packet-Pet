@@ -7,3 +7,7 @@
 *.o
 *.pbm
 *.ppm
+
+# Made by flasher/pack.py
+flasher/dist/
+__pycache__/

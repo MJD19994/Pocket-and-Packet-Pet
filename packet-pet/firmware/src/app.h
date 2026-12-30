@@ -15,13 +15,15 @@
 #include "lab.h"
 #include "packet_core.h"
 #include "tags.h"
+#include "update.h"
+#include "version.h"
 #include "visit.h"
 
 struct Keys { bool a = false, b = false, c = false; uint16_t bHeld = 0; bool any() const { return a || b || c; } };
 
 // What the hardware can be asked to do. One radio job at a time.
 struct Gear {
-  enum Job : uint8_t { IDLE, SCOUT, GUARD, LAB, PORTAL, VISIT, TAGS, METER, WEB };
+  enum Job : uint8_t { IDLE, SCOUT, GUARD, LAB, PORTAL, VISIT, TAGS, METER, WEB, UPDATE };
   enum Link : uint8_t { DOWN, JOINING, UP, FAILED };
   virtual void job(Job j) = 0;
   virtual Link link() = 0;                                  // your own WiFi, for GUARD, LAB and WEB
@@ -42,23 +44,29 @@ struct Gear {
   virtual void push(const char* title, const char* text) = 0;   // to your phone, if you set that up
   virtual uint32_t clock() = 0;                             // seconds since 1970 in local time, 0 = not known
   virtual uint32_t entropy() = 0;                           // from the chip's hardware random generator
+  virtual const update::Status& update() { static const update::Status none; return none; }   // updates over WiFi: job UPDATE, then one of these
+  virtual void updateGo(bool /*install*/) {}
+  virtual void updateStop() {}
+  virtual bool daily() { return false; }                    // does Guard look for a new version once a day?
+  virtual void daily(bool) {}
+  virtual bool updateNews() { return false; }               // is there one worth telling about?
   virtual ~Gear() {}
 };
 
 class App {
  public:
   static constexpr int W = 320, H = 170;
-  enum Mode : uint8_t { HOME, SCOUT, NETS, GUARD, CONSENT, LAB, REPORT, DOJO, STATS, SETTINGS, PORTAL, VISIT, MET, ALERT, MENU, TAGS, METER, FIND, DEVICES, LOG, PASS, DAILY_END, BITS, WALL, WALL_END, QUESTS, BADGES, LOCKER, THEMES, FORK, NEWS, WEB, CODE, TYPING, MODES };
+  enum Mode : uint8_t { HOME, SCOUT, NETS, GUARD, CONSENT, LAB, REPORT, DOJO, STATS, SETTINGS, PORTAL, VISIT, MET, ALERT, MENU, TAGS, METER, FIND, DEVICES, LOG, PASS, DAILY_END, BITS, WALL, WALL_END, QUESTS, BADGES, LOCKER, THEMES, FORK, NEWS, WEB, CODE, TYPING, UPDATE, MODES };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_ALARM, T_WIN, T_GROW, T_TICK };
   packet::Core core; air::Watch watch; tags::Tracker tracker; kit::Locker locker; kit::Register devices; findings::Book book; findings::Daily pick; kit::Untold untold{};
   Mode mode = HOME; Tune tune = T_NONE; bool dirty = false; int battery = -1; bool charging = false;
 
   void begin(Gear* g, bool restored, uint32_t seed, uint32_t now) { gear = g; if (!restored) { core.fresh(seed); locker.fresh(seed * 31 + 7); } if (devices.v.magic != kit::MAGIC) devices.clear(); if (book.v.magic != findings::MAGIC) book.clear(); if (pick.v.magic != findings::PICK_MAGIC) pick.clear(); lastForm = core.p.form; now_ = now; say(restored ? "back online" : "something is in the parcel..."); }
   // Guard stays on until you stop it. It steps aside while one of these screens needs the radio, and comes back afterwards.
-  static bool ownsRadio(Mode m) { return m == SCOUT || m == NETS || m == TAGS || m == METER || m == FIND || m == WEB || m == LAB || m == PORTAL || m == VISIT || m == MET; }
+  static bool ownsRadio(Mode m) { return m == SCOUT || m == NETS || m == TAGS || m == METER || m == FIND || m == WEB || m == UPDATE || m == LAB || m == PORTAL || m == VISIT || m == MET; }
   bool onDuty() const { return guarding && !ownsRadio(mode == ALERT ? from : mode); }
   bool radio() const { return onDuty() || mode == SCOUT || mode == NETS || mode == TAGS || mode == METER || mode == FIND || mode == WEB; }
-  bool busy() const { return radio() || mode == LAB || mode == PORTAL || mode == VISIT || mode == ALERT || mode == WALL || mode == BITS; }
+  bool busy() const { return radio() || mode == LAB || mode == PORTAL || (mode == UPDATE && gear->update().busy()) || mode == VISIT || mode == ALERT || mode == WALL || mode == BITS; }
 
   void minutes(uint32_t n) {
     core.minutes(n);
@@ -211,19 +219,29 @@ class App {
         if (armed && core.canFork() && k.bHeld > 1500) { bool two = core.p.hasMate; if (core.master()) { if (locker.k.forks < 255) locker.k.forks++; locker.badge(kit::B_FORK); locker.earn(200); } core.fork(core.p.rng ^ now); lastForm = core.p.form; tune = T_GROW; dirty = true; home(); say(two ? "a parcel from both of us" : "a new parcel, same family"); }
         break;
       case SETTINGS:
-        if (k.a) row = (row + 1) % 5;
+        if (k.a) row = (row + 1) % 6;
         if (k.c) { menu(ME_M); dirty = true; break; }
         if (k.b) {
           if (row == 0) { mode = PORTAL; gear->job(Gear::PORTAL); }
           if (row == 1) { if (sure) { guarding = false; gear->job(Gear::IDLE); gear->forgetWifi(); watch.setHome(""); devices.clear(); untold.count = 0; book.clear(); pick.clear(); sure = false; tune = T_OK; } else sure = true; }
           if (row == 2) core.p.sound ^= 1;
           if (row == 3) core.p.bright = core.p.bright >= 240 ? 40 : core.p.bright + 40;
-          if (row == 4) { if (sure) { core.fresh(core.p.rng ^ now); lastForm = core.p.form; sure = false; home(); } else sure = true; }
+          if (row == 4) { if (!gear->update().busy() && !gear->update().ready()) gear->updateStop(); showUpdate(); break; }
+          if (row == 5) { if (sure) { core.fresh(core.p.rng ^ now); lastForm = core.p.form; sure = false; home(); } else sure = true; }
           dirty = true;
         }
         if (k.a) sure = false;
         break;
       case PORTAL: if (k.c) home(); break;
+      case UPDATE: {
+        const update::Status& u = gear->update(); if (u.busy()) { if (k.c && u.state != update::STARTING) { gear->updateStop(); stopping = true; } break; }
+        if (k.c || stopping) { stopping = weak = false; mode = SETTINGS; row = 4; rest(); break; }
+        if (k.a && u.can && gear->hasWifi()) { gear->daily(!gear->daily()); tune = T_CLICK; }
+        if (!k.b || !update::words(u, PET_VERSION, gear->hasWifi(), true).button) break;
+        tune = T_OK; if (!gear->hasWifi()) { mode = PORTAL; gear->job(Gear::PORTAL); break; }
+        weak = u.ready() && !charging && battery >= 0 && battery < update::ENOUGH; if (weak) { tune = T_NO; break; }
+        dirty = true; bool get = u.ready(); gear->job(Gear::UPDATE); gear->updateGo(get); break;
+      }
       case VISIT: if (k.c || now - t0 > 20000) home(); break;
       case CODE: if (k.a || k.c) menu(VISIT_M); if (k.b) { if (core.canPair()) { typing = egg::Typing(); typed = ""; mode = TYPING; tune = T_CLICK; } else tune = T_NO; } break;
       case TYPING: {
@@ -252,6 +270,7 @@ class App {
   }
 
   void draw(LGFX_Sprite& g, uint32_t now);
+  void showUpdate() { mode = UPDATE; stopping = weak = false; }
   uint32_t lastKey = 0;
   static constexpr uint32_t PAGE_MS = 15 * 60000;
   findings::Pet forPage() { return {core, locker.k, devices, book, watch, pick}; }
@@ -286,7 +305,7 @@ class App {
   Gear* gear = nullptr; uint32_t now_ = 0, t0 = 0, saidAt = 0; int item = 0, row = 0, sinceSave = 0; uint8_t lastForm = 0, which = 0, newsBadge = 0; Mode from = HOME;
   uint32_t dailyAt = 0, guardAt = 0, guardDay = 0; int guardMin = 0;
   uint32_t cheerAt = 0, alertAt = 0; int redBefore = 0;
-  bool armed = false, paid = false, sure = false, cheered = false, courting = false, family = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; const char* typed = ""; uint32_t oldAt = 0; char speech[64] = "", detail[48] = ""; uint8_t who[6] = {0}; visit::Hello guest{}; kit::Past was{};
+  bool armed = false, paid = false, sure = false, cheered = false, courting = false, family = false, byCode = false, lonely = false, hopeful = false, stopping = false, weak = false; egg::Typing typing; const char* typed = ""; uint32_t oldAt = 0; char speech[64] = "", detail[48] = ""; uint8_t who[6] = {0}; visit::Hello guest{}; kit::Past was{};
   dojo::Question q{}; int picked = -1; uint32_t answeredAt = 0; int daily = -1, dailyRight = 0;                    // daily: -1 = practice, else question number
   uint8_t target[6] = {0}; bool seekTag = false, fresh = false; char seekName[34] = ""; int level = -100, best = -100;    // signal finder
   char pass[32] = ""; int want = 0, bits = 0, cursor = 0, solved = 0; uint32_t rightAt = 0; bool wrong = false;                         // passphrase, bit trainer

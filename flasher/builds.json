@@ -3,6 +3,7 @@
   "builds": [
     {
       "id": "packet-pet",
+      "wifi": true,
       "name": "Packet Pet",
       "color": "red",
       "picture": "packet_pet_screens.gif",
@@ -18,6 +19,7 @@
     },
     {
       "id": "pocket-pet",
+      "wifi": true,
       "name": "Pocket Pet",
       "color": "mint",
       "picture": "pocket_pet_screens.gif",

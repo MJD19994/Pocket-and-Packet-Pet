@@ -68,7 +68,7 @@ static void nap(uint32_t ms) {
 }
 
 static void chargeMe() {                                      // battery nearly empty: say so, then sleep until it is charged
-  save(); uint32_t since = millis(); if (glow == OFF) lcd.on();
+  save(); wifi.updater.keep(); uint32_t since = millis(); if (glow == OFF) lcd.on();
   canvas.clear(rgb(0x241838)); canvas.centre(52, "Charge me", rgb(0xFFD84A), 4); canvas.centre(104, "I am safely saved", rgb(0xFFF4DC)); lcd.show(canvas); lcd.setBrightness(LIGHT_DIM);
   delay(5000); lcd.off();
   do nap(60000); while (batteryVolts() < BAT_LOW_V && !onUsb());
@@ -100,6 +100,7 @@ void setup() {
   if (old) app.catchUp(prefs.getUChar("since", 0));           // carry on from where it was switched off
   if (timeKnown) app.setTime(t.year, t.month, t.day, t.minutes);
   wifi.begin(); if (app.netSaved && !app.home.w.setupLeft) app.askNet();       // only if it was set up in Settings
+  if (app.up.state != update::IDLE && !app.home.w.setupLeft && app.core.alive()) app.showUpdate();                  // just updated, or back on the old version
   bool ok = lcd.on(); draw(millis()); lcd.setBrightness(LIGHT_FULL); glow = FULL;
   Serial.printf("Pocket Pet: %s, screen %s, battery %.2f V, step counter %s, clock chip %s\n", old ? "welcome back" : "a new egg", ok ? "ok" : "FAILED", batteryVolts(), app.hasSteps ? "yes" : "no", app.hasClock ? "yes" : "no");
 #ifdef BOARD_BREADBOARD
@@ -152,12 +153,13 @@ void loop() {
   app.update(k, now);
   if (app.wantVisit) wifi.pause();                            // a visit needs the radio for itself
   visitLoop(now);
+  if (app.up.state == update::STARTING) { save(); setGlow(FULL, now); draw(now); delay(1500); ESP.restart(); }
   if (!radioOn && wifi.loop(now)) minuteAt = now + 60000 - wifi.seconds * 1000;
 
   if ((int32_t)(showUntil - now) < 0) showUntil = now;        // so that neither goes stale after weeks untouched
   if (now - touched > OFF_AFTER_S * 1000) touched = now - OFF_AFTER_S * 1000;
   if (app.tune != App::T_NONE && glow != FULL) showUntil = now + CALL_SHOW_S * 1000;
-  bool wanted = (int32_t)(showUntil - now) > 0 || radioOn || app.wantVisit || app.mode == App::RINGING || app.mode == App::SCENE || (app.mode == App::NET && wifi.on());
+  bool wanted = (int32_t)(showUntil - now) > 0 || radioOn || app.wantVisit || app.mode == App::RINGING || app.mode == App::SCENE || (app.mode == App::NET && wifi.on()) || app.up.busy();
   uint32_t idle = (now - touched) / 1000;
   setGlow(wanted || idle < DIM_AFTER_S ? FULL : idle < OFF_AFTER_S ? DIM : OFF, now);
   if (glow != OFF && now - drawnAt >= (app.fast() ? 33u : 66u)) { drawnAt = now; draw(now); }

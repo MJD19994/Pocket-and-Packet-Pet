@@ -6,13 +6,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#define PET_VERSION "v0.4.0-beta.1"
 #include "app.h"
 struct Pretend : Gear {
   Job j = IDLE; bool wifi = true; int prog = 0; lab::Report r;
   void job(Job x) override { j = x; } Link link() override { return !wifi ? DOWN : j == GUARD || j == LAB || j == WEB ? UP : DOWN; } bool hasWifi() override { return wifi; } int channel() override { return 6; }
   int labProgress() override { return prog; } const lab::Report& report() override { return r; } const char* portalName() override { return "PacketPet-7F3A"; } const char* portalPass() override { return "k7mwq4xt9d"; } void forgetWifi() override { wifi = false; } findings::Gate g_; const findings::Gate& gate() override { return g_; } const char* address() override { return "192.168.1.50"; } uint32_t quiet() override { return 0; } bool checking() override { return false; } void saveTrust() override {}
   uint32_t l[14] = {0, 640, 80, 40, 20, 150, 900, 120, 30, 10, 60, 210, 30, 5}, seed = 9; void stay(int) override {} const uint32_t* load() override { return l; } void push(const char*, const char*) override {} uint32_t clock() override { return 1798300000u + now / 1000; } uint32_t entropy() override { return seed = seed * 1664525 + 1013904223; }
-  uint32_t now = 0;
+  uint32_t now = 0; update::Status up; bool look = true; const update::Status& update() override { return up; } bool daily() override { return look; } bool updateNews() override { return up.ready(); }
 };
 static LGFX_Sprite g; static App a; static Pretend gear; static uint32_t now = 1000; static std::string dir;
 static void shot(const char* n) { a.draw(g, now); FILE* f = fopen((dir + "/" + n + ".ppm").c_str(), "wb"); fprintf(f, "P6\n320 170\n255\n"); for (int y = 0; y < 170; y++) for (int x = 0; x < 320; x++) { auto c = g.readPixelRGB(x, y); uint8_t b[3] = {c.r, c.g, c.b}; fwrite(b, 1, 3, f); } fclose(f); }
@@ -53,6 +54,10 @@ int main(int, char** v) {
     a.newcomer(mc, 0xC0A80106); now += 1000; key('a'); key('x'); if (!on("192.168.1.6")) return 12; now += 1000; key('a'); key('x'); if (a.mode == App::ALERT) return 13;
     home(); for (int i = 0; i < 5; i++) a.newcomer(mc, 0xC0A80110 + i); key('x'); if (!on("5 at once") || a.untold.count) return 14; shot("65_five_newcomers"); now += 1000; key('a'); key('x'); if (a.mode == App::ALERT) return 15; home(); }
   // Mash buttons: must never crash or get stuck
+  // every message of the Update page
+  gear.up.can = true; strcpy(gear.up.offer.version, "v0.4.0-beta.2"); gear.up.percent = 42; a.showUpdate();
+  for (int i = 0; i <= update::LOW_BATTERY; i++) { gear.up.state = (update::State)i; char n[24]; snprintf(n, sizeof n, "update_%02d", i); shot(n); }
+  gear.up.state = update::READY; a.mode = App::SETTINGS; shot("update_settings"); a.mode = App::UPDATE; gear.up.state = update::IDLE; gear.wifi = false; shot("update_no_wifi"); gear.up.can = false; shot("update_usb"); gear.wifi = true; gear.up = update::Status(); a.mode = App::HOME;
   srand(4); long seen[App::MODES] = {0}, stuck = 0, since = 0; int last = -1; gear.wifi = true; k.themes = 1;
   for (int i = 0; i < 400000; i++) {
     int r = rand() % 8; gear.prog = rand() % 102; if (rand() % 80 == 0) a.watch.alert = (air::Alert)(1 + rand() % (air::ALERTS - 1)); if (rand() % 9 == 0) a.met(h); if (rand() % 200 == 0) a.newcomer(mc, rand()); if (rand() % 400 == 0) gear.wifi = true; if (rand() % 500 == 0) a.battery = rand() % 101; if (a.onDuty() && gear.j != Gear::GUARD && a.mode != App::ALERT) { printf("on duty without the radio in screen %d\n", a.mode); return 6; } if (!a.guarding && gear.j == Gear::GUARD) { printf("guard kept running\n"); return 7; } if (rand() % 3000 == 0) p.xp[rand() % 3] += 900;

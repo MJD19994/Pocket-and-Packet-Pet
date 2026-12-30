@@ -110,7 +110,7 @@ int main() {
       a.tune = App::T_NONE;
     }
   }
-  CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (i == App::NET) { CHECK(!modes[i]); continue; } if (!modes[i]) printf("mode %d never reached\n", i); CHECK(modes[i] > 0); }   // NET is only in the colour build
+  CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (i == App::NET || i == App::UPDATE) { CHECK(!modes[i]); continue; } if (!modes[i]) printf("mode %d never reached\n", i); CHECK(modes[i] > 0); }   // these two are only in the colour build
 
   { // Switched off and on again. The clock is asked for once, at the first setup, and never again.
     Keys A, B, C, none; A.a = B.b = C.c = true; uint32_t t = 1000;

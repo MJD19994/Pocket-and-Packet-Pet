@@ -31,6 +31,13 @@ def save_area(table):
     sys.exit("No save area in the partition table.")
 
 
+def note(out, version, firmware):
+    """What a pet reads when it looks for an update over WiFi. shared/update.h has the rules. Pets out there read this, so only ever add lines."""
+    if f"{version}\0".encode() not in firmware:
+        sys.exit(f"{out.name}: the firmware is not {version}, so pets would keep installing it. Build it again.")
+    (out / "latest.txt").write_text(f"pet-update 1\nversion {version}\nsize {len(firmware)}\nsha256 {hashlib.sha256(firmware).hexdigest()}\n", "utf-8", newline="\n")
+
+
 def main():
     site = HERE / "dist/site"
     shutil.rmtree(HERE / "dist", ignore_errors=True)
@@ -49,6 +56,8 @@ def main():
             if address < SAVE_END and address + len(content) > SAVE_AT:
                 sys.exit(f"{b['id']}: {name} would overwrite the save area. Nothing was packed.")
             (out / name).write_bytes(content)
+            if name == "firmware.bin" and b.get("wifi"):
+                note(out, data["version"], content)
             b["files"].append({"path": f"firmware/{b['id']}/{name}", "address": address, "size": len(content), "md5": hashlib.md5(content).hexdigest()})
     (site / "firmware/builds.json").write_text(json.dumps(data, indent=1), "utf-8")
     for name in ("index.html", "app.js", "board.js", "vendor/esptool.js", "vendor/LICENSES.txt"):

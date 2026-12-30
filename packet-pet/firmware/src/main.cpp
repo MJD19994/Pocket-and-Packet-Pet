@@ -114,7 +114,7 @@ static int percent(float v) {
 
 #ifndef BOARD_BREADBOARD
 static void sleepNow() {
-  save(); theGear().job(Gear::IDLE); lcd.setBrightness(0); lcd.sleep();
+  save(); theGear().job(Gear::IDLE); gearKeep(); lcd.setBrightness(0); lcd.sleep();
 #ifdef BOARD_PCB
   pcb::light(0, 0);
 #else
@@ -180,6 +180,7 @@ void loop() {
   gearLoop(now);
   app.update(k, now);
   if (app.dirty) { app.dirty = false; save(); }
+  if (theGear().update().state == update::STARTING) { save(); app.draw(canvas, now); show(); delay(1500); ESP.restart(); }
   serialLoop(); { static uint32_t told = 0; if (told != app.watch.storms) { told = app.watch.storms; printStorm(); } }
 #ifdef BOARD_PCB
   if (app.mode == App::ALERT) pcb::light(now / 300 & 1 ? 160 : 0, 0); else if (app.onDuty()) pcb::light(0, now / 100 % 40 ? 0 : 120); else pcb::light(0, 0);

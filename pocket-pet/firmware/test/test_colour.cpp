@@ -4,6 +4,7 @@
 // ./t 40000 0 6  does the first six of the twelve runs only, so the runs can be shared out between processors.
 #include <cstdio>
 #include <cstdlib>
+#define PET_VERSION "v0.4.0-beta.1"                          // the pet only updates a version that it can compare
 #include "colour_app.h"
 static long checks = 0, bad = 0;
 #define CHECK(x) do { checks++; if (!(x)) { bad++; if (bad < 20) printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
@@ -16,9 +17,10 @@ int main(int argc, char** argv) {
   const int FIRST = argc > 3 ? atoi(argv[2]) : 0, LAST = argc > 3 ? atoi(argv[3]) : 12;
   for (int i = 0; i < 64; i++) safe.before[i] = safe.after[i] = 0xFEEDFACE;
   const int MODES = App::LEFT_HOME + 1; long modes[MODES] = {0}, stuck = 0, pictures = 0, alone = 0;
+  long looks = 0, installs = 0, stops = 0;
   for (int run = FIRST; run < LAST; run++) {
     srand(run + 1);
-    static ColourApp a; a = ColourApp(); a.begin(false, run & 1, run * 977 + 1); a.hasSteps = run & 2; a.hasNet = run % 4 != 1; long asked = 0; uint32_t now = run == 5 ? 0xFFFFFFFFu - 2000000u : 1000, nextMin = now + 60000; if (run > 5) { a.home.w.coins = 3000; a.home.w.alarmOn = 1; } if (run > 8) { a.home.w.hats = 0x1FF; a.home.w.rooms = 63; a.home.w.room = run - 7; }
+    static ColourApp a; a = ColourApp(); a.begin(false, run & 1, run * 977 + 1); a.hasSteps = run & 2; a.hasNet = run % 4 != 1; a.up.can = run % 3; bool joinFor = false, getting = false; long asked = 0; uint32_t now = run == 5 ? 0xFFFFFFFFu - 2000000u : 1000, nextMin = now + 60000; if (run > 5) { a.home.w.coins = 3000; a.home.w.alarmOn = 1; } if (run > 8) { a.home.w.hats = 0x1FF; a.home.w.rooms = 63; a.home.w.room = run - 7; }
     if (run % 6 == 5) { while (a.mode != App::LEFT_HOME && a.core.p.age < 60000) a.minute(); CHECK(a.mode == App::LEFT_HOME); }   // left alone until it packs its bags
     int last = -1; long since = 0;
     for (long i = 0; i < STEPS; i++) {
@@ -32,10 +34,16 @@ int main(int argc, char** argv) {
       }
       if (rand() % 900 == 0) { int m = a.mode; a.leftAlone(); alone++; CHECK(!a.wantVisit); CHECK(a.mode == App::MAIN || a.mode == m); CHECK(!a.fast() || a.mode == App::RINGING); }
       if (a.wantVisit && rand() % 200 == 0) { visit::Hello h; a.portrait(h); h.kind = rand() & 1; if (rand() & 1) for (uint8_t& b : h.pic) b = rand(); if (rand() & 1) strcpy(h.name, "Oracle"); visit::seal(h); visit::Hello o; CHECK(visit::open((uint8_t*)&h, sizeof h, o)); a.met(o); }
+      if (a.hasNet && a.mode == App::MAIN && a.core.alive() && rand() % 150 == 0) a.showUpdate();
       // WiFi time: stands in for wifi_time.h, with every ending it can have.
       if (a.wish == App::W_SETUP) { CHECK(a.hasNet && !a.netSaved); a.wish = App::W_NONE; a.net = App::N_LOOKING; strcpy(a.pageName, "PocketPet-AB12"); strcpy(a.pagePass, "abcdefghjk"); }
       else if (a.wish == App::W_FORGET) { CHECK(a.netSaved); a.wish = App::W_NONE; a.netSaved = false; a.net = App::N_IDLE; }
       else if (a.wish == App::W_TIME) { CHECK(a.hasNet && a.netSaved); a.wish = App::W_NONE; a.net = App::N_JOINING; asked++; }
+      // Updates over WiFi: the same, with every ending. Only a press may install, and never on a low battery.
+      else if (a.wish == App::W_LOOK || a.wish == App::W_INSTALL) { CHECK(a.up.can && a.netSaved && a.up.busy()); if (a.wish == App::W_INSTALL) { installs++; CHECK(a.up.offer.size == 7); CHECK(a.batteryPct < 0 || a.batteryPct >= update::ENOUGH); } getting = a.wish == App::W_INSTALL; a.wish = App::W_NONE; a.net = App::N_JOINING; joinFor = true; looks++; }
+      else if (joinFor && a.upStop) { joinFor = false; a.net = App::N_IDLE; a.up.state = update::IDLE; stops++; }
+      else if (joinFor && a.net == App::N_JOINING) { if (rand() % 4) { a.net = App::N_UPDATING; a.up.state = getting ? update::LOADING : update::ASKING; } else { a.net = App::N_IDLE; a.up.state = update::NO_JOIN; joinFor = false; } }
+      else if (joinFor) { a.up.percent = rand() % 101; if (rand() % 6 == 0) { static const update::State E[2][4] = {{update::READY, update::READY, update::NEWEST, update::NO_ANSWER}, {update::DAMAGED, update::CUT_OFF, update::DAMAGED, update::CUT_OFF}}; a.up.state = E[getting][rand() % 4]; a.up.offer.size = 7; strcpy(a.up.offer.version, "v0.4.0-beta.12"); a.net = App::N_IDLE; joinFor = false; } }
       else if (a.netPage() && a.mode != App::NET) a.net = App::N_IDLE;
       else if (a.net == App::N_LOOKING) a.net = App::N_PAGE;
       else if (a.net == App::N_PAGE && rand() % 8 == 0) { a.netSaved = true; for (int q = 0; q < 32; q++) a.netName[q] = 1 + rand() % 255; a.askNet(); a.net = App::N_IDLE; }
@@ -45,6 +53,7 @@ int main(int argc, char** argv) {
     }
     CHECK(a.hasNet || (!asked && !a.netSaved && !modesNet(a)));
   }
+  if (LAST - FIRST == 12) { CHECK(looks > 20); CHECK(installs > 5); CHECK(stops > 5); }
   CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (!modes[i]) printf("mode %d never reached\n", i); if (LAST - FIRST == 12) CHECK(modes[i] > 0); }   // a share of the runs need not see every screen
 
   // Every creature, in every mood, coat and hat, fits its picture and leaves no missing colour.
@@ -52,6 +61,6 @@ int main(int argc, char** argv) {
     critter::Look k; k.hat = h; k.g = {(uint8_t)((f + h + m) % critter::COATS), (uint8_t)((h + q) % critter::TAILS), (uint8_t)(m % critter::CHEEKS), (uint8_t)(h % critter::BROWS)}; k.elder = h & 1;
     const colour::Suit& s = colour::suit(f, (critter::Mood)m, q, k); int body = 0; for (auto& row : s.p) for (uint8_t v : row) { CHECK(v < colour::PARTS); body += v != colour::NIL; } CHECK(body > 40);
   }
-  printf("%ld pictures drawn, left alone %ld times, %ld checks, %ld failed\n", pictures, alone, checks, bad);
+  printf("%ld pictures drawn, left alone %ld times, %ld looks for an update, %ld installs, %ld stopped, %ld checks, %ld failed\n", pictures, alone, looks, installs, stops, checks, bad);
   return bad != 0;
 }

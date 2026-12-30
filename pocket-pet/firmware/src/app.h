@@ -10,6 +10,7 @@
 #include "icons.h"
 #include "pet_core.h"
 #include "version.h"
+#include "update.h"
 #include "visit.h"
 #include "world.h"
 
@@ -17,14 +18,14 @@ struct Keys { bool a = false, b = false, c = false; bool any() const { return a 
 
 class App {
  public:
-  enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, NET, CODE, TYPING, WAVE_OFF, LEFT_HOME };
+  enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, NET, CODE, TYPING, WAVE_OFF, UPDATE, LEFT_HOME };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_CALL, T_WIN, T_LOSE, T_GROW, T_BYE, T_ALARM, T_DO, T_MI, T_SO };
   // "WiFi time", only in the colour build and only if you set it up in Settings: wifi_time.h does the work and keeps these up to date.
-  enum NetState : uint8_t { N_IDLE, N_LOOKING, N_PAGE, N_JOINING, N_ASKING, N_SET, N_FAR, N_REFUSED, N_SILENT };
-  enum NetWish : uint8_t { W_NONE, W_SETUP, W_TIME, W_FORGET };
+  enum NetState : uint8_t { N_IDLE, N_LOOKING, N_PAGE, N_JOINING, N_ASKING, N_SET, N_FAR, N_REFUSED, N_SILENT, N_UPDATING };
+  enum NetWish : uint8_t { W_NONE, W_SETUP, W_TIME, W_FORGET, W_LOOK, W_INSTALL };
   static constexpr int NET_AT = 4 * 60 + 10, NET_GAP = 90;   // the nightly look, after any clock change. The gap: once is enough when the clock goes back an hour
-  bool hasNet = false, netSaved = false; NetState net = N_IDLE; NetWish wish = W_NONE; char netName[33] = "", pageName[20] = "", pagePass[12] = "";
-  bool netBusy() const { return net == N_JOINING || net == N_ASKING; }
+  bool hasNet = false, netSaved = false; NetState net = N_IDLE; NetWish wish = W_NONE; update::Status up; bool upStop = false; char netName[33] = "", pageName[20] = "", pagePass[12] = "";
+  bool netBusy() const { return net == N_JOINING || net == N_ASKING || net == N_UPDATING; }
   bool netPage() const { return net == N_LOOKING || net == N_PAGE; }
   static constexpr int SAVE_EVERY = 15; static constexpr uint32_t FIX_TIME_MS = 20000;
   pet::Core core; world::Keeper home;
@@ -100,6 +101,7 @@ class App {
   }
   void showFamily() { go(FAMILY); }                                      // for the PC tests
   void showStats() { go(STATS); }
+  void showUpdate() { go(UPDATE); }
   void metOld() { if (mode == VISIT) oldAt = now_ ? now_ : 1; }          // that pet's firmware speaks another version
   bool oldNear() const { return oldAt && now_ - oldAt < 4000; }
   static void picture(visit::Hello& h, uint8_t kind, uint8_t form, const critter::Look& k) {
@@ -226,10 +228,11 @@ class App {
         if (k.a || k.b) item = 0;
         break;
       case SETTINGS:
-        if (k.a) item = (item + 1) % (hasNet ? 6 : 5);
+        if (k.a) item = (item + 1) % (hasNet ? 7 : 5);
         if (k.c) { go(PLACES); dirty = true; }
         if (k.b) {
           if (item == 5) { go(NET); break; }
+          if (item == 6) { go(UPDATE); if (!up.busy() && !up.ready()) up.state = update::IDLE; break; }
           if (item == 0) { go(SET_CLOCK); after = SETTINGS; }
           else if (item == 1) { askDate(); after = SETTINGS; }
           else if (item == 2) p.relaxed ^= 1;
@@ -276,6 +279,16 @@ class App {
         else if (k.b) { if (netSaved) askNet(); else wish = W_SETUP; tune = T_CLICK; }
         else if (k.a && netSaved) item = 1;
         break;
+      case UPDATE: {                                                     // wifi_time.h does the work. While it is busy C stops it, and the page waits for that
+        if (upStop) { if (!up.busy() && wish == W_NONE) { go(SETTINGS); item = 6; } break; }
+        if (up.busy() || wish == W_LOOK || wish == W_INSTALL) { if (k.c && up.state != update::STARTING) { upStop = true; tune = T_CLICK; } break; }
+        if (k.c) { go(SETTINGS); item = 6; break; }
+        if (!k.b || !update::words(up, PET_VERSION, netSaved, false).button) break;
+        tune = T_CLICK; if (!netSaved) { go(NET); break; }
+        bool get = up.ready(); if (get && batteryPct >= 0 && batteryPct < update::ENOUGH) { up.state = update::LOW_BATTERY; tune = T_NO; break; }
+        if (net != N_UPDATING && netBusy()) break;                       // the clock is being set: press again in a moment
+        up.state = update::JOINING; wish = get ? W_INSTALL : W_LOOK; break;
+      }
       case LEFT_HOME:
         if (k.b) { core.hatchNew(p.rng ^ now, p.clock); lastForm = p.form; dirty = true; go(MAIN); tune = T_GROW; }
         break;
@@ -413,7 +426,7 @@ class App {
 
   void askTime() { go(SET_CLOCK); setup = true; }                         // the clock, then the date
   void askDate() { go(SET_DATE); dateWas = home.date(); if (!home.w.setupLeft) item = 2; }   // later on it is mostly the day that is wrong
-  void go(Mode m) { mode = m; item = 0; picking = false; noteUntil = 0; if (m == MAIN) sel = 8; }
+  void go(Mode m) { mode = m; item = 0; picking = upStop = false; noteUntil = 0; if (m == MAIN) sel = 8; }
   static constexpr uint32_t ACT_EVERY = 64, ACT_AT = 10;                 // in half seconds
   // Every half a minute a grown-up does its own little act. frac: how far into this half second, 0 to 1. Returns the step, 0 = none.
   int act(uint32_t tick, float frac = 0, float length = 5) const {

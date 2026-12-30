@@ -94,8 +94,8 @@ class ColourApp : public App {
         foot(c, "hour", "+ 5 min", item ? "back" : "on/off"); break;
       case FAMILY: drawFamily(c); break;
       case SETTINGS: {
-        int n = hasNet ? 6 : 5; title(c, "Settings", 0x7F879C); const char* v[6] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter", "WiFi time"}; const char* r[6] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off", netSaved ? "on" : "off"};
-        for (int i = 0; i < n; i++) line(c, i, n, v[i], r[i], 304);
+        int n = hasNet ? 7 : 5; title(c, "Settings", 0x7F879C); const char* v[7] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter", "WiFi time", "Update"}; const char* r[7] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off", netSaved ? "on" : "off", up.ready() ? "ready" : ""};
+        for (int i = 0; i < n; i++) line(c, i, n, v[i], r[i], n > 6 ? 298 : 304);
         c.right(312, 6, item == 2 ? p.relaxed ? "answer in 1 hour" : "answer in 20 min" : item == 4 ? "for a holiday" : item == 5 ? "optional" : PET_VERSION, CREAM); foot(c, "next", "ok", "back"); break;
       }
       case SCENE: drawScene(c, tick); break;
@@ -110,6 +110,7 @@ class ColourApp : public App {
       }
       case RINGING: { room(c, w.room, tick); int hop = (now_ / 200 & 1) * 6; floorPet(c, 100, critter::HAPPY, now_ / 200, hop); snprintf(s, 16, "%02d:%02d", p.clock / 60, p.clock % 60); c.card(4, 4, 92, 32, 10, DARK, 24); c.text(7, 9, s, SUN, 3); art(c, 262, 20 + hop, colour::BELL, 9, 5); pill(c, 150, "Any button to stop", CREAM); break; }
       case NET: drawNet(c); break;
+      case UPDATE: drawUpdate(c, tick); break;
       case WAVE_OFF: back(c, 0xFF9E7A, 0xFFE0A0); hills(c, 118, 0x6CA86A, 0x4C8C5C); nest(c, 44, 112, tick); pet(c, 200, 22, critter::HAPPY, tick, 3); c.card(8, 8, 196, 92, 12, DARK, 26); c.text(18, 14, "Wave it off?", SUN); c.text(18, 36, "It leaves now,", CREAM); c.text(18, 54, "its egg hatches", CREAM); c.text(18, 76, "No way back", rgb(0xFFB0A0)); c.rect(0, 146, 320, 24, DARK, 26); foot(c, nullptr, "goodbye", "stay"); break;
       case CODE:
         title(c, "Egg code", 0xE96A92); if (hasCode()) { code(s); c.card(12, 32, 176, 42, 12, SUN); c.centre(39, s, DARK, 4, 101); c.text(12, 82, "A friend types", CREAM); c.text(12, 100, "this for an egg", CREAM); snprintf(s, 40, "with %s", critter::name(p.form)); c.text(12, 118, s, CREAM); } else { c.text(12, 48, "It gets a code", CREAM); c.text(12, 68, "once it is", CREAM); c.text(12, 88, "grown up.", CREAM); }
@@ -291,6 +292,16 @@ class ColourApp : public App {
     if (net == N_REFUSED) { t[0] = "Could not join."; t[1] = "Wrong password? Forget it"; t[2] = "and set it up again."; } if (net == N_SILENT) { t[0] = "It joined, but no time"; t[1] = "came. Does this WiFi"; t[2] = "have internet?"; }
     for (int i = 0; i < 3; i++) c.centre(72 + i * 22, t[i], net == N_SET && !i ? GREEN : CREAM);
     if (netBusy()) foot(c, nullptr, nullptr, "back"); else foot(c, "forget", "set now", "back");
+  }
+
+  void drawUpdate(Paint& c, uint32_t tick) {
+    title(c, "Update", 0x6CCB5F); c.right(312, 6, PET_VERSION, CREAM); update::Words t = update::words(up, PET_VERSION, netSaved, false); bool good = up.state == update::UPDATED || up.state == update::NEWEST || up.state == update::READY || up.state == update::STARTING;
+    int at = up.state == update::LOADING ? 16 + up.percent * 248 / 100 : 140; c.oval(at + 20, 141, 13, 3, DARK, 10);       // it carries the update along
+    pet(c, at, 102, up.state == update::WENT_BACK ? critter::SAD : good ? critter::HAPPY : critter::IDLE, tick, 1);
+    if (upStop) { c.centre(58, "Stopping...", CREAM); return; }
+    for (int i = 0; i < 3; i++) c.centre(36 + i * 22, t.line[i], i == 1 && up.state == update::READY ? SUN : !i && good ? GREEN : CREAM);
+    if (up.state == update::LOADING) { char s[8]; bar(c, 16, 84, 240, 12, up.percent, 100, 0x6CCB5F); snprintf(s, 8, "%d%%", up.percent); c.right(312, 82, s, SUN); }
+    foot(c, nullptr, t.button, up.state == update::STARTING ? nullptr : up.busy() ? "stop" : "back");
   }
 
   void drawStats(Paint& c, uint32_t tick) {

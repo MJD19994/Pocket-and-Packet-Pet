@@ -116,7 +116,7 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       put(g, "fuel", 188, 6, DIM, SMALL); bar(g, 214, 6, 40, p.fuel, p.fuel < 15 ? RED : AMBER); put(g, "mood", 188, 16, DIM, SMALL); bar(g, 214, 16, 40, p.mood, p.mood < 15 ? RED : VIOLET);
       if (battery >= 0) { g.drawRoundRect(284, 6, 26, 12, 2, DIM); g.fillRect(310, 10, 2, 4, DIM); g.fillRect(286, 8, 22 * battery / 100, 8, battery < 15 ? RED : charging ? AMBER : GREEN); }
       char worry[40]; bool one = pick.waiting(); if (one) snprintf(worry, sizeof worry, "today: %s", lab::SERVICES[pick.v.serv].name);
-      const char* line = now - saidAt < 6000 && saidAt ? speech : p.glitched ? "f33d m3... pl34se" : p.fuel < 15 ? "a Scout walk feeds me" : p.mood < 15 ? "shall we do something?" : now - lastKey > 60000 ? "zzz" : jumpy() ? "after that alert" : guarding && gear->link() != Gear::UP ? "looking for our WiFi" : p.hasMate && now / 5000 % 3 == 0 ? "Me > Fork: our parcel" : one ? (now / 4000 & 1 ? "see the Fix-it page" : worry) : "all quiet";
+      const char* line = now - saidAt < 6000 && saidAt ? speech : p.glitched ? "f33d m3... pl34se" : p.fuel < 15 ? "a Scout walk feeds me" : p.mood < 15 ? "shall we do something?" : now - lastKey > 60000 ? "zzz" : jumpy() ? "after that alert" : guarding && gear->link() != Gear::UP ? "looking for our WiFi" : gear->updateNews() && now / 5000 % 3 == 1 ? "new version: Me > Settings" : p.hasMate && now / 5000 % 3 == 0 ? "Me > Fork: our parcel" : one ? (now / 4000 & 1 ? "see the Fix-it page" : worry) : "all quiet";
       put(g, ">", 8, 152, GREEN); fit(g, line, 20, 152, 154, TEXT);
       put(g, "A next  B ok  C prev", 250, 156, DIM, SMALL, lgfx::top_center); break;
     }
@@ -206,13 +206,23 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
     }
     case SETTINGS: {
       head(g, "Settings", DIM); put(g, PET_VERSION, 312, 6, DIM, MID, lgfx::top_right); snprintf(s, sizeof s, "Brightness: %d%%", p.bright * 100 / 240); char b[24]; strcpy(b, s);
-      const char* L[5] = {gear->hasWifi() ? "Change my WiFi" : "Set up my WiFi", sure && row == 1 ? "Press B again to forget it" : "Forget my WiFi", p.sound ? "Sound: on" : "Sound: off", b, sure && row == 4 ? "Press B again: new parcel" : "Start over"};
-      for (int i = 0; i < 5; i++) { int y = 30 + i * 24; if (i == row) g.fillRoundRect(10, y - 2, 300, 21, 5, PANEL); put(g, L[i], 22, y, i == row ? GREEN : TEXT); }
+      const char* L[6] = {gear->hasWifi() ? "Change my WiFi" : "Set up my WiFi", sure && row == 1 ? "Press B again to forget it" : "Forget my WiFi", p.sound ? "Sound: on" : "Sound: off", b, gear->update().ready() ? "Update: one is ready" : "Update", sure && row == 5 ? "Press B again: new parcel" : "Start over"};
+      for (int i = 0; i < 6; i++) { int y = 28 + i * 21; if (i == row) g.fillRoundRect(10, y - 2, 300, 20, 5, PANEL); put(g, L[i], 22, y, i == row ? GREEN : TEXT); }
       foot(g, "A next   B change   C back"); break;
     }
     case PORTAL:
       head(g, "Set up your WiFi", GREEN); put(g, "On your phone, join this network:", 14, 32, DIM); put(g, gear->portalName(), 14, 50, TEXT, BIG); put(g, "Password", 14, 82, DIM); put(g, gear->portalPass(), 96, 78, AMBER, BIG);
       put(g, "Then open http://192.168.4.1", 14, 110, TEXT); put(g, "2.4 GHz only. Phone alerts and clock are set there too.", 14, 134, DIM, SMALL); foot(g, "C cancel"); break;
+    case UPDATE: {
+      update::Status u = gear->update(); if (weak && !u.busy()) u.state = update::LOW_BATTERY;
+      update::Words t = update::words(u, PET_VERSION, gear->hasWifi(), gear->daily()); bool good = u.state == update::UPDATED || u.state == update::NEWEST || u.state == update::READY || u.state == update::STARTING;
+      head(g, "Update", GREEN); put(g, PET_VERSION, 312, 3, DIM, MID, lgfx::top_right); pet(g, 8, 36, 2, u.state == update::WENT_BACK ? critter::SAD : good ? critter::HAPPY : critter::IDLE);
+      if (stopping) { put(g, "Stopping...", 204, 72, TEXT, MID, lgfx::top_center); break; }
+      for (int i = 0; i < 3; i++) put(g, t.line[i], 204, 38 + i * 22, i == 1 && u.ready() ? AMBER : !i && good ? GREEN : TEXT, MID, lgfx::top_center);
+      if (u.state == update::LOADING) { bar(g, 104, 90, 200, u.percent, GREEN); snprintf(s, sizeof s, "%d%%", u.percent); put(g, s, 204, 104, AMBER, MID, lgfx::top_center); }
+      if (u.can && gear->hasWifi() && !u.busy()) put(g, gear->daily() ? "A daily look on Guard: yes" : "A daily look on Guard: no", 204, 124, DIM, SMALL, lgfx::top_center);
+      snprintf(s, sizeof s, t.button ? "B %s   C back" : u.state == update::STARTING ? "" : u.busy() ? "C stop" : "C back", t.button); foot(g, s); break;
+    }
     case WEB: {
       Gear::Link l = gear->link(); const findings::Gate& w = gear->gate(); head(g, "Fix-it page", GREEN); fit(g, watch.home, 180, 3, 134, DIM);
       if (l != Gear::UP) { pet(g, 120, 34, 2, l == Gear::FAILED ? critter::SAD : critter::IDLE); put(g, l == Gear::FAILED ? "Could not join your WiFi. Trying again." : "Joining your WiFi...", W / 2, 132, l == Gear::FAILED ? AMBER : DIM, MID, lgfx::top_center); foot(g, "C back"); break; }

@@ -24,6 +24,9 @@ jobs:
       - name: Packet Pet logic
         working-directory: packet-pet/firmware/test
         run: g++ -std=c++17 -O2 -I../src -I../../../shared test_logic.cpp -o t && ./t | tee log && grep -q ', 0 failed' log
+      - name: Updates over WiFi
+        working-directory: packet-pet/firmware/test
+        run: g++ -std=c++17 -O2 -I../../../shared test_update.cpp -o u && ./u | tee log && grep -q ', 0 failed' log
       - name: Packet Pet password lock
         working-directory: packet-pet/firmware/test
         run: |

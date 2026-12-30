@@ -3,12 +3,16 @@
 //  set it up in Settings, and never offered anywhere else.
 //  What it sends, in full:
 //    Setup page   its own password-protected network, only while that screen is open
+//    Update       normal traffic to join your WiFi, and web requests to this project's website, when you press the button in
+//                 Settings > Update. See shared/updater.h. Then WiFi goes off
 //    Set clock    normal traffic to join your WiFi, and one kind of question to a public time server (NTP).
 //                 At power-up, once a night, and when you press "set now". Then WiFi goes off
 //  Colour build only: Pocket Pet Lite has hardly any room left for it.
 // ============================================================================
 #pragma once
 #include <Arduino.h>
+#include <HTTPClient.h>
+#include <NetworkClientSecure.h>
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
@@ -20,15 +24,17 @@
 #include <nvs.h>
 #include <time.h>
 #include "setup_page.h"
+#include "updater.h"
 #include "vault.h"
 #include "zone.h"
 
 class WifiTime {
  public:
+  Updater updater;
   int seconds = 0;                                             // past the minute, when loop() has just set the clock
 
   void begin() {
-    app.hasNet = true; store.begin(SPACE, false); String name = store.getString("ssid", ""); char p[vault::ROOM];
+    app.hasNet = true; startUpdater(); store.begin(SPACE, false); String name = store.getString("ssid", ""); char p[vault::ROOM];
     if (!name.length()) return;
     if (zone::read(store.getString("zone", "").c_str(), rule) && unlock(name, p)) { app.netSaved = true; strlcpy(app.netName, name.c_str(), sizeof app.netName); }
     else Serial.println("WiFi time: the saved WiFi cannot be read, set it up again in Settings");
@@ -36,16 +42,19 @@ class WifiTime {
   }
   bool on() const { return app.netPage() || app.netBusy() || savedAt; }
   // A visit wants the radio: stop now, and ask for the time again afterwards.
-  void pause() { if (app.netBusy()) { stop(App::N_IDLE); app.wish = App::W_TIME; } else if (on()) stop(App::N_IDLE); }
+  void pause() { if (app.net == App::N_UPDATING || purpose != App::W_TIME) { updater.finish(); give(updater.s.state); stop(App::N_IDLE); } else if (app.netBusy()) { stop(App::N_IDLE); app.wish = App::W_TIME; } else if (on()) stop(App::N_IDLE); }
 
   // True when it has just set the clock.
   bool loop(uint32_t now) {
+    updater.loop(now);
     if (app.wish != App::W_NONE && !on()) {
       App::NetWish w = app.wish; app.wish = App::W_NONE; since = now;
       if (w == App::W_FORGET) forget();
       if (w == App::W_SETUP) look();
-      if (w == App::W_TIME && app.netSaved) { if (app.lowBattery) finish(App::N_IDLE, now); else join(); }
+      if (w == App::W_TIME && app.netSaved) { if (app.lowBattery) finish(App::N_IDLE, now); else { purpose = w; join(); } }
+      if (w == App::W_LOOK || w == App::W_INSTALL) { purpose = w; join(); }
     }
+    if (app.upStop && purpose != App::W_TIME) { updater.cancel(); if (!updater.running()) { updater.poll(); purpose = App::W_TIME; app.up.state = update::IDLE; stop(App::N_IDLE); } return false; }
     switch (app.net) {
       case App::N_LOOKING:
         if (app.mode != App::NET) { stop(App::N_IDLE); break; }
@@ -58,9 +67,11 @@ class WifiTime {
         else if (app.mode != App::NET || now - usedAt > 600000) stop(App::N_IDLE);             // the screen was left, or nobody came
         break;
       case App::N_JOINING:
-        if (WiFi.status() == WL_CONNECTED) { app.net = App::N_ASKING; since = now; sntp_set_sync_status(SNTP_SYNC_STATUS_RESET); configTime(0, 0, "pool.ntp.org", "time.nist.gov"); }
+        if (WiFi.status() == WL_CONNECTED && purpose != App::W_TIME) { app.net = App::N_UPDATING; if (purpose == App::W_INSTALL) updater.install(); else updater.look(); app.up.state = updater.s.state; }
+        else if (WiFi.status() == WL_CONNECTED) { app.net = App::N_ASKING; since = now; sntp_set_sync_status(SNTP_SYNC_STATUS_RESET); configTime(0, 0, "pool.ntp.org", "time.nist.gov"); }
         else if (WiFi.status() == WL_NO_SSID_AVAIL ? now - since > 7000 : now - since > 15000) finish(WiFi.status() == WL_NO_SSID_AVAIL ? App::N_FAR : App::N_REFUSED, now);
         break;
+      case App::N_UPDATING: { bool over = updater.poll(); app.up.percent = updater.s.percent; if (over) { app.up.offer = updater.s.offer; give(updater.s.state); stop(App::N_IDLE); } break; }
       case App::N_ASKING:
         if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
           zone::Local t = zone::local(rule, time(nullptr)); seconds = t.seconds; bool set = app.netTime(t.year, t.month, t.day, t.minutes);
@@ -75,7 +86,7 @@ class WifiTime {
 
  private:
   static constexpr const char* SPACE = "pocketnet";            // beside the pet's own save, so a backup of the pet never holds the WiFi
-  Preferences store; WebServer* web = nullptr; std::vector<setup_page::Found> nearby; zone::Rule rule; bool looking = false; uint32_t since = 0, usedAt = 0, savedAt = 0;
+  App::NetWish purpose = App::W_TIME; Preferences store; WebServer* web = nullptr; std::vector<setup_page::Found> nearby; zone::Rule rule; bool looking = false; uint32_t since = 0, usedAt = 0, savedAt = 0;
 
   // ---- the saved WiFi: the password is locked with a key made from this chip's own numbers, see shared/vault.h ----
   static void chip(uint8_t* id) { memset(id, 0, vault::CHIP); esp_efuse_mac_get_default(id); esp_efuse_read_field_blob(ESP_EFUSE_OPTIONAL_UNIQUE_ID, id + 6, 128); }
@@ -94,12 +105,21 @@ class WifiTime {
     app.netSaved = false; app.netName[0] = 0; app.net = App::N_IDLE;
   }
 
+  // ---- updates ----
+  void startUpdater() {
+#ifdef BOARD_TDISPLAY
+    updater.begin("pocket-pet"); app.up = updater.s;
+#endif
+  }
+  void give(update::State s) { purpose = App::W_TIME; app.up.state = s; if (s != update::IDLE && s != update::STARTING) app.tune = s == update::READY || s == update::NEWEST ? App::T_OK : App::T_NO; }
+
   // ---- setting the clock ----
   void join() {
     String name = store.getString("ssid", ""); char p[vault::ROOM]; unlock(name, p);
     WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.setHostname("pocket-pet"); WiFi.setAutoReconnect(true); WiFi.begin(name.c_str(), p); vault::wipe(p, sizeof p); app.net = App::N_JOINING;
   }
   void finish(App::NetState s, uint32_t now) {
+    if (purpose != App::W_TIME) { give(update::NO_JOIN); stop(App::N_IDLE); return; }
     Serial.printf("WiFi time: %s, %u bytes of memory free\n", s == App::N_SET ? "clock set" : s == App::N_FAR ? "WiFi not found" : s == App::N_REFUSED ? "could not join" : s == App::N_SILENT ? "no answer from the time server" : "skipped, battery low", (unsigned)ESP.getFreeHeap()); stop(s); if (s != App::N_SET) app.netMissed(now);
   }
   void stop(App::NetState s) {

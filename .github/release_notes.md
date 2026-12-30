@@ -1,22 +1,15 @@
-This beta gives Packet Pet a web page for fixing what it finds, and more life on its screen. Things will change, and some of it has not been tried on real hardware yet.
+Pocket Pet no longer asks for the time each time you switch it on. This is still a beta: things will change, and some of it has not been tried on real hardware yet.
 
 **[Try both pets in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one.
 
-## New in Packet Pet
+## Changed in Pocket Pet and Pocket Pet Lite
 
-- **Fix-it page.** Open Toolbox > Fix-it page, or press B on a Checkup report, and the pet shows a web address and a PIN. On a phone or computer on the same WiFi you see everything it found, with steps to fix it. It uses plain `http` on your own WiFi.
-- **Fix this first.** Each day the pet picks one thing from the list.
-- **Back up and restore** your pet from that page.
-- **Guard stays on** after you go back to the home screen, until you stop it.
-- **A status word** on the home screen, such as On Guard, Hungry or Worried, and new animations. The pet looks worried while something needs fixing.
+- **It asks for the time and date only at first setup**, not after every power-off.
+- **The clock stops while the pet is switched off** and carries on from there, because nothing on the board keeps time without power. For 20 seconds after power-up, press B on the home screen to correct it. A pet with a clock chip fitted keeps the right time by itself.
+- **Moving the date forward starts a new day**, with new tasks. Before, that only happened if the pet was on at midnight.
+- **Restoring a backup keeps the current time** instead of going back to the backup's.
 
-## Fixed in Packet Pet
-
-- A new device gets its alert even when a Checkup finds it first or another alert is on screen. Guard now looks every 5 minutes instead of 10, and sooner when something joins.
-- Ordinary disconnects should no longer set off the kick-off alert, because repeats of one message count once.
-- The decoy ports keep working after the WiFi drops and comes back.
-
-Pocket Pet has no new features in this version.
+Packet Pet has no changes in this version.
 
 ## What has been tried
 
@@ -24,7 +17,7 @@ Pocket Pet has no new features in this version.
 |---|---|---|
 | **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | The fake WiFi alert, the kick-off alert and all the others |
 | **Packet Pet** (breadboard) | Runs with a 2" screen, built with `SCREEN_KIND` 2 | The 1.9" screen that the files below are for |
-| **Pocket Pet** (color, T-Display-S3) | Installs and runs | Its features one by one. They pass their tests on a PC |
+| **Pocket Pet** (color, T-Display-S3) | Installs and runs, and starts without asking for the time again | Its features one by one. They pass their tests on a PC |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
 Most of these checks were made on test versions shortly before this one. The v0.3 case has been printed. The Lite's egg case has not.

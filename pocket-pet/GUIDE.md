@@ -312,7 +312,7 @@ Your pet and its things stay as they are, whichever way you choose:
 - **Over WiFi:** open **Settings > Update** and press **B** to look. If there is a new version, press **B** again to install it. It uses the same WiFi as WiFi time, and only looks when you ask it to.
 - **By USB:** use the update button of the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) on a computer.
 
-An update over WiFi needs 30% battery or a USB cable. If the new version does not start, the pet is made to go back to the old one. Updating over WiFi has worked on a real T-Display-S3, but going back has not been seen on one yet.
+An update over WiFi needs 30% battery or a USB cable. If the new version does not start, the pet is made to go back to the old one. Updating over WiFi, and going back from a version that did not start, have both worked on a real T-Display-S3 with Pocket Pet.
 
 **After you switch it off and on,** the pet is as you left it, but the clock stood still. For the first 20 seconds **B** fixes the clock, or WiFi time does it for you.
 

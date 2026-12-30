@@ -32,7 +32,7 @@ Two pets can now have a family. This is still a beta: things will change, and mo
 |---|---|---|
 | **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | Merging on this board. The fake WiFi alert, the kick-off alert and all the others |
 | **Pocket Pet** (color, T-Display-S3) | Installs and runs. WiFi time sets the clock. An egg with a Packet Pet on a breadboard | Eggs with another Pocket Pet, egg codes and the new scenes. They pass their tests on a PC |
-| **Updating over WiFi** (T-Display-S3) | Installing a new version | Going back to the old version when the new one does not start |
+| **Updating over WiFi** (T-Display-S3) | Pocket Pet: installing a new version, and going back from one that did not start | Packet Pet |
 | **Breadboard** | Runs with a 2" screen. Packet Pet merges with a Pocket Pet | The 1.9" screen |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 

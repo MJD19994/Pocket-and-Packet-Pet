@@ -308,7 +308,7 @@ Your pet, its things and your WiFi stay as they are, whichever way you choose:
 
 While it is on **Guard**, it also looks for a new version once a day and tells you. It never installs one by itself. Press **A** on the Update screen to turn the daily look off.
 
-An update over WiFi needs 30% battery or a USB cable. If the new version does not start, the pet is made to go back to the old one. Updating over WiFi has worked on a real T-Display-S3, but going back has not been seen on one yet.
+An update over WiFi needs 30% battery or a USB cable. If the new version does not start, the pet is made to go back to the old one. Updating over WiFi, and going back from a version that did not start, have both worked on a real T-Display-S3 with Pocket Pet. Packet Pet has not been tried yet.
 
 ---
 

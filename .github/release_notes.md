@@ -19,6 +19,7 @@ Two pets can now have a family. This is still a beta: things will change, and mo
 
 ## New on both
 
+- **Update over WiFi, optional (LilyGO only).** **Settings > Update** looks for a new version and installs it when you say yes. If the new version does not start, the old one comes back. Packet Pet also looks once a day while on Guard, which you can turn off. USB with the web flasher still works for every version.
 - **The version is in Settings**, so you can see what your pet runs.
 - **Pocket Pet runs on a breadboard too**, and one breadboard build of each pet now fits both a 1.9" and a 2" ST7789 screen.
 
@@ -26,8 +27,8 @@ Two pets can now have a family. This is still a beta: things will change, and mo
 
 | | On a real board | Not confirmed yet |
 |---|---|---|
-| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | Merging. The fake WiFi alert, the kick-off alert and all the others |
-| **Pocket Pet** (color, T-Display-S3) | Installs and runs. WiFi time sets the clock | Eggs for two, egg codes and the new scenes. They pass their tests on a PC |
+| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | Merging and updating over WiFi. The fake WiFi alert, the kick-off alert and all the others |
+| **Pocket Pet** (color, T-Display-S3) | Installs and runs. WiFi time sets the clock | Eggs for two, egg codes, the new scenes and updating over WiFi. They pass their tests on a PC |
 | **Breadboard** | Runs with a 2" screen | The 1.9" screen |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
@@ -45,17 +46,18 @@ Most of these checks were made on earlier or test versions. The v0.3 case has be
 
 - **`_full.bin`** is for a new board, or for switching to the other pet. Write it at `0x0`.
   **It erases a saved pet and saved WiFi.**
-- **`_update.bin`** is for a board that already runs the same pet. Write it at `0x10000`. It is meant to keep your pet and WiFi.
+- **`_update.bin`** is for a board that already runs the same pet. Write it at `0x10000`. It is meant to keep your pet and WiFi. After an update over WiFi the pet may run from the other half of its memory, so run the `erase-region` line below first. The web flasher does this for you.
 
 ## Install
 
 The easiest way is the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/), in Chrome or Edge on a computer. To build the firmware yourself, follow "Flash it" for [Packet Pet](https://github.com/MJD19994/Pocket-and-Packet-Pet/blob/main/packet-pet/README.md#flash-it)
 or [Pocket Pet](https://github.com/MJD19994/Pocket-and-Packet-Pet/blob/main/pocket-pet/README.md). You don't need the files below for either.
 
-To use the files instead, install [esptool](https://docs.espressif.com/projects/esptool/en/latest/) with `pip install esptool`, plug in the board and run one of these:
+To use the files instead, install [esptool](https://docs.espressif.com/projects/esptool/en/latest/) with `pip install esptool`, plug in the board and run the first line for a `_full.bin`, or the other two for an `_update.bin`:
 
 ```
 esptool write-flash 0x0 packet-pet_t-display-s3_VERSION_full.bin
+esptool erase-region 0xe000 0x2000
 esptool write-flash 0x10000 packet-pet_t-display-s3_VERSION_update.bin
 ```
 

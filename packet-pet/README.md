@@ -178,17 +178,18 @@ The pioarduino IDE extension is an alternative, but do not install both.
 # Breadboard prototype (optional)
 
 For any ESP32-S3 board with **R8** memory (8 MB of PSRAM), a small screen and three buttons. It runs the whole pet from a USB cable: no battery, case or soldering to the board.
+Pocket Pet runs on the same wiring, so you can switch pets without moving a wire.
 
 **If your board already has a 1.9" screen on it and says T-Display-S3, skip this.** That board is an S3 R8 too, so go straight to [Build it](#build-it).
 
 | Part | Notes |
 |---|---|
 | ESP32-S3 board with R8 memory | N8R8 or N16R8 both work. It needs pins 4 to 13 free |
-| 1.9" SPI screen, ST7789, 170 x 320 | [Waveshare's](https://www.waveshare.com/1.9inch-lcd-module.htm) is $11.99. Its pictures fill the screen exactly |
+| 1.9" (170 x 320) or 2" (240 x 320) SPI screen, ST7789 | [Waveshare's 1.9"](https://www.waveshare.com/1.9inch-lcd-module.htm) is $11.99. The pictures fill that one exactly |
 | 3x tact switch, passive piezo buzzer, 220 ohm resistor | The buzzer is optional |
 | Breadboard and jumper wires | Keep the screen's wires short, about 10 cm |
 
-A 2.0 to 2.8" screen of 240 x 320 also works, with black bars above and below. Set `SCREEN_KIND` in `config.h` to 2 for ST7789 or 3 for ILI9341.
+A 2" screen shows black bars above and below the picture. For an ILI9341 screen, set `SCREEN_KIND` in `config.h` to 3 and build it yourself.
 A small one-color OLED will not work: the menus need 320 x 170.
 
 ![breadboard wiring](docs/breadboard_wiring.png)
@@ -204,7 +205,9 @@ A small one-color OLED will not work: the menus need 320 x 170.
 
 These pins suit the ESP32-S3-DevKitC-1. If your board has a different layout, change the numbers at the top of `config.h`.
 
-**Flash it.** Set up your PC and open the firmware as in [Flash it](#flash-it), then run `pio run -e breadboard_s3 -t upload`. Expected ending: `[SUCCESS]`. If the board is not found, hold BOOT, tap RESET, let go and try again.
+**Flash it.** Open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer, open **Building on a breadboard?** and pick a pet.
+
+**To build it yourself,** set up your PC and open the firmware as in [Flash it](#flash-it), then run `pio run -e breadboard_s3 -t upload`. Expected ending: `[SUCCESS]`. If the board is not found, hold BOOT, tap RESET, let go and try again.
 
 **Test the wiring.** Hold A while you tap RESET.
 
@@ -216,7 +219,7 @@ These pins suit the ESP32-S3-DevKitC-1. If your board has a different layout, ch
 | Backlight on, no picture | Check pins 8 to 12. The names SCL and SDA are easy to swap |
 | Red and blue swapped | In `main.cpp`, in the block for a screen on SPI, change `p.rgb_order = false` to `true` |
 | Colors look like a negative | In the same place, change `p.invert` to the opposite |
-| White frame cut off or shifted | The screen is not 170 x 320, or needs another `SCREEN_KIND` |
+| White frame cut off or shifted | The screen is not an ST7789 of 1.9" or 2", or needs another `SCREEN_KIND` |
 | Specks or tearing | Shorten the wires, or lower `SCREEN_HZ` in `config.h` |
 | Extra memory shows 0 MB | It is not an R8 board. It may run, but short of memory |
 

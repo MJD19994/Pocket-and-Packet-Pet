@@ -106,6 +106,11 @@ minutes for the egg to hatch.
 - The picture is upright with the USB socket on the right, as in the printed case. To turn it over, change `SCREEN_ROTATION` in `config.h` from 1 to 3. Brightness and times are there too.
 - To put Packet Pet back, run `pio run -e tdisplay_s3 -t upload` in `packet-pet/firmware`.
 
+## On a breadboard (optional)
+
+Pocket Pet also runs on an ESP32-S3 board with R8 memory and a 1.9" or 2" ST7789 screen. Wire it as in [Packet Pet's breadboard section](../packet-pet/README.md#breadboard-prototype-optional),
+then pick it in the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) under **Building on a breadboard?**, or run `pio run -e breadboard_s3 -t upload` in `pocket-pet/firmware`.
+
 ## WiFi time (optional)
 
 Nothing on the board keeps time while it is switched off. If you like, the pet can set its own clock over your WiFi.

@@ -29,6 +29,7 @@ Most of these checks were made on test versions shortly before this one. The v0.
 | Packet Pet on a LilyGO T-Display-S3 | `packet-pet_t-display-s3` |
 | Packet Pet on a breadboard with an ESP32-S3 R8 board | `packet-pet_breadboard-esp32-s3` |
 | Pocket Pet (color) on a LilyGO T-Display-S3 | `pocket-pet_t-display-s3` |
+| Pocket Pet on a breadboard with an ESP32-S3 R8 board | `pocket-pet_breadboard-esp32-s3` |
 | Pocket Pet Lite on a Seeed XIAO ESP32C3 | `pocket-pet_lite-xiao-esp32c3` |
 
 - **`_full.bin`** is for a new board, or for switching to the other pet. Write it at `0x0`.

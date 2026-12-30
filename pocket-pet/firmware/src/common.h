@@ -67,7 +67,11 @@ static void command(const String& s) {
     int y, mo, d, h, mi;
     if (sscanf(s.c_str() + 5, "%d-%d-%d %d:%d", &y, &mo, &d, &h, &mi) == 5 && h >= 0 && h < 24 && mi >= 0 && mi < 60) { app.setTime(y, mo, d, h * 60 + mi); app.clockSet = true; Serial.println("Clock set."); }
     else Serial.println("Use: time 2027-01-31 18:05");
-  } else if (s.length()) Serial.println("Commands: save | load <backup> | time YYYY-MM-DD HH:MM");
+  }
+#ifdef BOARD_BREADBOARD
+  else if (s == "test") testAsked = true;
+#endif
+  else if (s.length()) Serial.println("Commands: save | load <backup> | time YYYY-MM-DD HH:MM");
 }
 static void serialLoop() {
   static String line;
@@ -75,7 +79,11 @@ static void serialLoop() {
 }
 
 // ---- battery -----------------------------------------------------------------
+#ifdef PIN_BAT
 static float batteryVolts() { uint32_t mv = 0; for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(PIN_BAT); return mv * 2 / 16000.0f; }
+#else
+static float batteryVolts() { return 0; }                     // the breadboard build: USB powered, nothing to measure
+#endif
 static int percent(float v) {
   static const float V[] = {3.30f, 3.60f, 3.70f, 3.75f, 3.80f, 3.90f, 4.00f, 4.15f}; static const int P[] = {0, 10, 25, 40, 55, 75, 88, 100};
   if (v <= V[0]) return 0;

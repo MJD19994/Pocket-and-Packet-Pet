@@ -13,7 +13,7 @@
 #define PIN_SCK       12    // marked SCL, CLK or SCK
 #define PIN_MISO      -1
 #define PIN_LCD_LIGHT 13    // marked BLK, BL or LED
-#define SCREEN_KIND   1     // 1 = ST7789 170x320 (1.9 inch)   2 = ST7789 240x320 (2.0, 2.4, 2.8 inch)   3 = ILI9341 240x320
+#define SCREEN_KIND   2     // 2 = ST7789, 240x320 (2.0, 2.4, 2.8 inch) and also 170x320 (1.9 inch)   3 = ILI9341 240x320   1 = ST7789 170x320 only
 #define SCREEN_HZ     27000000  // lower it to 10000000 if the picture has specks: long jumper wires do that
 #define SCREEN_ROTATION 1   // 3 if the picture is upside down
 #elif defined(BOARD_PCB)            // the custom PCB: ESP32-S3-WROOM-1-N16R8 and Adafruit's 1.9" display module
@@ -47,12 +47,6 @@
 #define PIN_BAT_ADC   4     // half the battery voltage
 #define PIN_LCD_POWER 15    // must be high for the screen to work on battery
 #define SCREEN_ROTATION 1   // upright in the printed case; 3 turns it upside down
-#endif
-
-#if defined(SCREEN_KIND) && SCREEN_KIND > 1
-#define SCREEN_TOP    35    // the 170-line picture sits in the middle of a 240-line screen
-#else
-#define SCREEN_TOP    0
 #endif
 
 #define DIM_AFTER_S   45    // dims, then sleeps, when nobody is pressing anything

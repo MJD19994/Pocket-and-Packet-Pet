@@ -1,10 +1,11 @@
-// Pocket Pet - main program of the colour build, for the LilyGO T-Display-S3. The rest is in common.h.
+// Pocket Pet - main program of the colour build, for the LilyGO T-Display-S3 and for a breadboard. The rest is in common.h.
 // The screen dims, then goes off, when nobody presses anything. The pet lives on: the chip sleeps, wakes for a moment
 // every minute, and puts the screen back on when the pet calls, grows up, or the alarm or focus timer goes off.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include "breadboard.h"
 #include "colour_app.h"
 #include "config.h"
 #include "extras.h"
@@ -19,7 +20,14 @@ static Preferences prefs;
 #include "wifi_time.h"
 static WifiTime wifi;
 
+#ifdef BOARD_BREADBOARD
+static bool onUsb() { return true; }                          // its only power, whether from a computer or a charger, so it never naps
+#else
+static bool onUsb() { return Serial.isPlugged(); }            // only a computer counts: a wall charger looks like no USB at all
+#endif
+
 // ---- the board's own two buttons: tap BOOT = A, hold BOOT = C, the other one = B ----
+#ifdef PIN_BOARD_A
 struct BoardButtons {
   Button a{PIN_BOARD_A}, b{PIN_BOARD_B}; bool spent = true;
   void begin() { pinMode(a.pin, INPUT_PULLUP); pinMode(b.pin, INPUT_PULLUP); }
@@ -33,6 +41,11 @@ struct BoardButtons {
   bool held() const { return a.down || b.down; }
 };
 static BoardButtons board;
+static const uint8_t BUTTONS[] = {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C, PIN_BOARD_A, PIN_BOARD_B};
+#else
+struct { void begin() {} void poll(uint32_t, Keys&) {} bool held() const { return false; } } static board;
+static const uint8_t BUTTONS[] = {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C};
+#endif
 
 // ---- screen --------------------------------------------------------------------
 enum Glow : uint8_t { OFF, DIM, FULL };
@@ -48,7 +61,7 @@ static void setGlow(Glow g, uint32_t now) {
 
 static void nap(uint32_t ms) {
   if (!ms) return;
-  for (uint8_t pin : {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C, PIN_BOARD_A, PIN_BOARD_B}) gpio_wakeup_enable((gpio_num_t)pin, GPIO_INTR_LOW_LEVEL);
+  for (uint8_t pin : BUTTONS) gpio_wakeup_enable((gpio_num_t)pin, GPIO_INTR_LOW_LEVEL);
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000);
   esp_light_sleep_start();                                    // millis() keeps counting through this
@@ -58,7 +71,7 @@ static void chargeMe() {                                      // battery nearly 
   save(); uint32_t since = millis(); if (glow == OFF) lcd.on();
   canvas.clear(rgb(0x241838)); canvas.centre(52, "Charge me", rgb(0xFFD84A), 4); canvas.centre(104, "I am safely saved", rgb(0xFFF4DC)); lcd.show(canvas); lcd.setBrightness(LIGHT_DIM);
   delay(5000); lcd.off();
-  do nap(60000); while (batteryVolts() < BAT_LOW_V && !Serial.isPlugged());
+  do nap(60000); while (batteryVolts() < BAT_LOW_V && !onUsb());
   app.stoodStill((millis() - since) / 60000); save();
   ESP.restart();
 }
@@ -69,9 +82,15 @@ void setup() {
   for (uint8_t pin : {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C}) pinMode(pin, INPUT_PULLUP);
   board.begin();
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
+#ifdef PIN_BAT
   analogReadMilliVolts(PIN_BAT);
+#endif
   // Outputs keep their level, and buttons their pull-ups, while asleep.
-  for (uint8_t pin : {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C, PIN_BOARD_A, PIN_BOARD_B, PIN_BUZZER, PIN_LCD_POWER, PIN_LCD_LIGHT}) gpio_sleep_sel_dis((gpio_num_t)pin);
+  for (uint8_t pin : BUTTONS) gpio_sleep_sel_dis((gpio_num_t)pin);
+  for (uint8_t pin : {PIN_BUZZER, PIN_LCD_LIGHT}) gpio_sleep_sel_dis((gpio_num_t)pin);
+#ifdef PIN_LCD_POWER
+  gpio_sleep_sel_dis((gpio_num_t)PIN_LCD_POWER);
+#endif
   prefs.begin("pocketpet", false);
   bool old = load();
   extras::begin();
@@ -83,11 +102,27 @@ void setup() {
   wifi.begin(); if (app.netSaved && !app.home.w.setupLeft) app.askNet();       // only if it was set up in Settings
   bool ok = lcd.on(); draw(millis()); lcd.setBrightness(LIGHT_FULL); glow = FULL;
   Serial.printf("Pocket Pet: %s, screen %s, battery %.2f V, step counter %s, clock chip %s\n", old ? "welcome back" : "a new egg", ok ? "ok" : "FAILED", batteryVolts(), app.hasSteps ? "yes" : "no", app.hasClock ? "yes" : "no");
+#ifdef BOARD_BREADBOARD
+  testAsked = digitalRead(PIN_BTN_A) == LOW;
+#endif
 }
+
+#ifdef BOARD_BREADBOARD
+// Borrows some of the extra memory for the drawing, only while the test runs.
+static LGFX_Sprite sheet(&lcd);
+static void testWires() {
+  setGlow(FULL, millis()); sheet.setColorDepth(16); sheet.setPsram(true);
+  if (sheet.createSprite(Paint::W, Paint::H)) wiringTest(sheet, [] { sheet.pushSprite(0, SCREEN_TOP); }); else Serial.println("No memory for the wiring test. Is this an R8 board?");
+  sheet.deleteSprite();
+}
+#endif
 
 void loop() {
   static uint32_t minuteAt = 60000, batteryAt = 0, touched = 0, showUntil = 0, drawnAt = 0; static int minutes = 0, sinceClock = 0; static bool swallow = false;
-  uint32_t now = millis(); bool usb = Serial.isPlugged();     // only a computer counts: a wall charger looks like no USB at all
+#ifdef BOARD_BREADBOARD
+  if (testAsked) { testAsked = false; testWires(); }
+#endif
+  uint32_t now = millis(); bool usb = onUsb();
 
   if (batteryAt == 0 || now - batteryAt > 60000) {
     batteryAt = now ? now : 1;

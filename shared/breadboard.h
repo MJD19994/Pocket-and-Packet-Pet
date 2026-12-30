@@ -1,4 +1,4 @@
-// breadboard.h - what only the breadboard prototype has: messages on both USB sockets, and a wiring test.
+// breadboard.h - what only the breadboard builds of both pets have: messages on both USB sockets, and a wiring test.
 #pragma once
 #ifdef BOARD_BREADBOARD
 #include <Arduino.h>
@@ -23,8 +23,9 @@ inline BothPorts bothPorts;
 #undef Serial
 #define Serial bothPorts
 
+inline bool testAsked = false;
 // Hold A while the board starts, or type "test". Shows whether each wire works. Ends when B is held for two seconds.
-inline void wiringTest(LGFX_Sprite& g, void (*show)(), void (*beep)()) {
+inline void wiringTest(LGFX_Sprite& g, void (*show)()) {
   static const uint8_t PIN[3] = {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C}; static const uint16_t RGB[3] = {TFT_RED, TFT_GREEN, TFT_BLUE}; static const char* const NAME[3] = {"RED", "GREEN", "BLUE"};
   bool was[3] = {false, false, false}, seen[3] = {false, false, false}; uint32_t bSince = 0; char s[64];
   uint32_t flash = 0; esp_flash_get_physical_size(nullptr, &flash);
@@ -34,7 +35,7 @@ inline void wiringTest(LGFX_Sprite& g, void (*show)(), void (*beep)()) {
     g.setTextDatum(lgfx::top_center); g.drawString("WIRING TEST", 160, 5);
     for (int i = 0; i < 3; i++) {
       int x = 10 + i * 102; g.fillRect(x, 26, 96, 34, RGB[i]); g.setTextColor(i == 1 ? TFT_BLACK : TFT_WHITE); g.drawString(NAME[i], x + 48, 35);
-      bool d = digitalRead(PIN[i]) == LOW; if (d && !was[i]) { seen[i] = true; Serial.printf("button %c works (pin %u)\n", 'A' + i, PIN[i]); beep(); } was[i] = d;
+      bool d = digitalRead(PIN[i]) == LOW; if (d && !was[i]) { seen[i] = true; Serial.printf("button %c works (pin %u)\n", 'A' + i, PIN[i]); tone(PIN_BUZZER, 2700, 60); delay(80); noTone(PIN_BUZZER); } was[i] = d;
       g.fillRoundRect(x, 70, 96, 40, 6, d ? TFT_YELLOW : seen[i] ? TFT_DARKGREEN : TFT_DARKGREY); g.setTextColor(d ? TFT_BLACK : TFT_WHITE);
       snprintf(s, sizeof s, d ? "%c pressed" : seen[i] ? "%c works" : "press %c", 'A' + i); g.drawString(s, x + 48, 82);
     }

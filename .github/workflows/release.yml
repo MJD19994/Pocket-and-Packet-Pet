@@ -49,6 +49,7 @@ jobs:
           build packet-pet tdisplay_s3   t-display-s3
           build packet-pet breadboard_s3 breadboard-esp32-s3
           build pocket-pet tdisplay_s3   t-display-s3
+          build pocket-pet breadboard_s3 breadboard-esp32-s3
           build pocket-pet xiao_c3       lite-xiao-esp32c3
           ls -l files
       - name: Make the draft

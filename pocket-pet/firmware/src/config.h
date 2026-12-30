@@ -43,4 +43,3 @@
 
 #define BAT_LOW_V    3.45f // low-battery icon
 #define BAT_STOP_V   3.25f // stop and show "charge me" to protect the battery
-#define VISIT_MS     1500  // keep saying hello this long after meeting, so the other pet hears too

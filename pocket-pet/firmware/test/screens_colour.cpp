@@ -28,7 +28,7 @@ int main(int, char** v) {
   game(1); wait(1050); key('b'); wait(220); shot("game_hop"); game(2); wait(1500); shot("game_catch"); game(3); wait(700); shot("game_echo"); game(4); wait(560); key('a'); shot("game_stop"); game(5); key('b'); shot("game_hilo");
   a.mode = App::MAIN; home(); key('c'); shot("places"); key('b'); w.got[0] = 1; shot("today");
   w.plot[0] = {1, 0, 200, 300}; w.plot[1] = {3, 0, 500, 100}; w.plot[2] = {4, 0, 900, 0}; place(1); shot("garden"); place(2); key('a', 5); shot("shop"); place(3); key('a', 7); shot("wardrobe"); place(4); key('a', 3); shot("rooms");
-  w.seen8 = 0x35; place(5); shot("album"); key('a'); shot("album_unknown"); w.badges = 0x1057; place(6); shot("badges");
+  w.seen = 0x35; place(5); shot("album"); key('a'); shot("album_unknown"); w.badges = 0x1057; place(6); shot("badges");
   w.tree[0] = {critter::FERNLING, 1, 2, 21}; w.tree[1] = {critter::KITTLE, 3, 0, 19}; w.tree[2] = {critter::TUSKER, 0, 1, 15}; w.tree[3] = {critter::LOPPER, 5, 3, 17}; p.hasMate = 1; p.mateForm = critter::SOOTLE; place(7); shot("family"); p.hasMate = 0;
   place(8); key('b'); shot("focus"); key('b'); place(9); shot("alarm"); place(10); shot("settings");
   a.hasNet = true; key('a', 5); shot("settings_wifi"); key('b'); shot("wifi_off"); a.net = App::N_LOOKING; shot("wifi_looking"); a.net = App::N_PAGE; strcpy(a.pageName, "PocketPet-3F7A"); strcpy(a.pagePass, "k7mwq2xhtz"); shot("wifi_phone");
@@ -38,6 +38,11 @@ int main(int, char** v) {
   home(); p.sick = 1; p.doses = 1; p.poop = 2; shot("ill", 3); p.sick = 0; p.poop = 0; p.asleep = 1; p.dark = 1; p.clock = 23 * 60 + 5; w.room = 5; shot("night", 3); p.asleep = p.dark = 0; p.clock = 700;
   p.tVisit = 99; p.tCourt = 9999; p.age = 6 * 1440; menu(7); shot("visit_menu"); key('a'); key('b'); wait(600); shot("courting");
   visit::Hello h; a.portrait(h); critter::Grid g; critter::Look k; k.g = {4, 1, 2, 1}; critter::draw(g, critter::KITTLE, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic); strcpy(h.name, "Kittle"); h.form = critter::KITTLE; h.court = 1; h.gift = 7; visit::seal(h); a.met(h); shot("egg_for_two"); wait(12000);
+  { home(); shot("nest"); p.asleep = p.dark = 1; shot("nest_dark"); p.asleep = p.dark = 0; p.poop = 2; shot("nest_poop"); p.poop = 0; a.showFamily(); shot("family_egg"); key('b'); shot("wave_off"); key('c'); p.hasMate = 0; p.tCourt = 9999;
+    menu(7); key('a', 2); key('b'); shot("egg_code"); key('b'); key('a'); key('b'); key('a', 3); shot("typing"); key('b'); for (int i = 0; i < 5; i++) key('b', 2); shot("typed_wrong"); home(); menu(7); key('b'); wait(600); a.metOld(); shot("needs_update"); key('c');
+    p.hasMate = 0; h.court = 1; visit::seal(h); menu(7); key('b'); wait(600); a.met(h); shot("they_hoped"); wait(12000); home(); p.tCourt = 9999;
+    for (int f = critter::SPROUT; f <= critter::SOOTLE; f++) { uint8_t was = p.form; critter::Genes g0 = p.g; p.form = f; p.g = {}; p.g.keep = critter::AERIALS; p.g.coat = f % 7; char n[20]; snprintf(n, 20, "aerial%02d", f); a.showStats(); shot(n); p.form = was; p.g = g0; }
+    home(); }
   a.home.news = world::B_EGG2; a.mode = App::MAIN; wait(100); shot("badge"); home();
   be(pet::S_ADULT, critter::LOPPER, 3, critter::STRAW); w.month = 7; p.poop = 1; shot("lopper_beach", 8); p.poop = 0; be(pet::S_ADULT, critter::TUSKER, 4, critter::BEANIE); w.month = 10; w.day = 5; shot("tusker_autumn", 0); be(pet::S_ADULT, critter::GRUMBLE, 5); p.hunger = 0; shot("grumble_space", 1);
   be(pet::S_ADULT, critter::PIPWING, 1, critter::PARTY); w.month = 12; w.day = 24; shot("pipwing_holidays", 1); be(pet::S_ADULT, critter::MOSSBACK, 2, critter::SPECS); w.month = 4; w.day = 2; shot("mossback_birthday", 0); p.age = 16 * 1440; shot("elder", 0); be(pet::S_ADULT, critter::SOOTLE, 0, critter::WIZARD); w.day = 9; shot("sootle", 1);

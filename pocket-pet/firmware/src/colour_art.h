@@ -95,7 +95,7 @@ inline void shadeIn(uint8_t (&p)[critter::N][critter::N]) {             // light
 // The last few are kept: working them out takes longer than drawing them.
 inline const Suit& suit(uint8_t form, critter::Mood m, int frame, const critter::Look& k) {
   struct Slot { Suit s; uint64_t key = ~0ull; }; static Slot slot[8]; static uint8_t next = 0; frame &= 3;
-  uint64_t key = (uint64_t)form << 40 | (uint64_t)k.g.coat << 32 | k.g.tail << 24 | k.g.cheek << 21 | k.g.brow << 18 | k.elder << 17 | k.hat << 12 | m << 4 | frame;
+  uint64_t key = critter::lookKey(form, m, frame, k);
   for (Slot& s : slot) if (s.key == key) return s.s;
   Slot& s = slot[next++ & 7]; s.key = key; dress(s.s, form, k);
   static critter::Grid g, h; g = critter::Grid(); h = critter::Grid(); critter::Look bare = k; bare.hat = 0; critter::draw(g, form, m, frame, bare);

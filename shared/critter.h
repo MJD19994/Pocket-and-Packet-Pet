@@ -28,14 +28,27 @@ inline const char* name(uint8_t f) {
   return f < FORM_COUNT ? n[f] : "Visitor";
 }
 
-// What a pet inherits. Pocket Pets mix these when two of them have an egg together.
-struct Genes { uint8_t coat, tail, cheek, brow; };
+// What a pet inherits. Two pets that have an egg together mix these.
+// ears to hue are not drawn yet: saves and visits already carry them, so that adding them will not need a new save or message.
+struct Genes { uint8_t coat, tail, cheek, brow, ears, horns, wings, hue, keep, spare[3]; };
+enum Keepsake : uint8_t { NO_KEEPSAKE, AERIALS, KEEPSAKES };              // what a Pocket Pet has from a Packet Pet parent. A Packet Pet gets a tail
 constexpr int COATS = 7, TAILS = 5, CHEEKS = 4, BROWS = 3;              // coat 6, "starry", is the rare one
+constexpr int EARS = 4, HORNS = 4, WINGS = 4, HUES = 8;                 // room for these many, 0 = none
+inline bool known(const Genes& g) { return g.coat < COATS && g.tail < TAILS && g.cheek < CHEEKS && g.brow < BROWS && g.ears < EARS && g.horns < HORNS && g.wings < WINGS && g.hue < HUES && g.keep < KEEPSAKES; }
+// Traits from a newer pet that this one cannot draw become plain ones.
+inline Genes tame(Genes g) { if (g.coat >= COATS) g.coat = 0; if (g.tail >= TAILS) g.tail = 0; if (g.cheek >= CHEEKS) g.cheek = 0; if (g.brow >= BROWS) g.brow = 0; if (g.ears >= EARS) g.ears = 0; if (g.horns >= HORNS) g.horns = 0; if (g.wings >= WINGS) g.wings = 0; if (g.hue >= HUES) g.hue = 0; if (g.keep >= KEEPSAKES) g.keep = 0; return g; }
+// The other parent of an egg: kind 0 is a Pocket Pet, 1 a Packet Pet.
+struct Partner { uint8_t kind = 0, form = 0; Genes g{}; };
 inline const char* coatName(uint8_t c) { static const char* const n[] = {"Plain", "Spotted", "Striped", "Patch-eyed", "Socks", "Speckled", "Starry"}; return c < COATS ? n[c] : "?"; }
 inline const char* tailName(uint8_t t) { static const char* const n[] = {"No tail", "Round tail", "Long tail", "Curly tail", "Bushy tail"}; return t < TAILS ? n[t] : "?"; }
 // Things to wear, bought in the shop or earned.
 enum Hat : uint8_t { NO_HAT, BOW, PARTY, BEANIE, STRAW, CROWN, FLOWER, WIZARD, SPECS, HAT_COUNT };
 struct Look { Genes g{}; uint8_t hat = 0; bool elder = false; };
+// One number for everything that changes a drawing, to tell kept drawings apart.
+inline uint64_t lookKey(uint8_t form, uint8_t m, int frame, const Look& k) {
+  uint64_t v = form; auto put = [&](uint8_t x, int bits) { v = v << bits | (x & ((1 << bits) - 1)); };
+  put(k.g.coat, 4); put(k.g.tail, 3); put(k.g.cheek, 3); put(k.g.brow, 3); put(k.g.ears, 3); put(k.g.horns, 3); put(k.g.wings, 3); put(k.g.hue, 4); put(k.g.keep, 2); put(k.elder, 1); put(k.hat, 5); put(m, 5); put(frame, 2); return v;
+}
 
 struct Grid {
   uint8_t p[N][N];
@@ -99,6 +112,7 @@ inline int headTop(uint8_t f) { static const uint8_t t[] = {0, 25, 18, 16, 17, 1
 inline int eyeRow(uint8_t f) { static const uint8_t t[] = {0, 29, 25, 23, 24, 18, 17, 21, 24, 18, 24, 19, 22, 0, 29, 25, 21, 18, 17, 18, 18, 17, 18, 21}; return f < sizeof t ? t[f] : 0; }
 inline int eyeGap(uint8_t f) { static const uint8_t t[] = {0, 3, 4, 4, 4, 5, 4, 6, 5, 4, 4, 5, 5, 0, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5}; return f < sizeof t ? t[f] : 4; }
 inline bool hasGenes(uint8_t f) { return f >= SPROUT && f <= SOOTLE; }
+inline bool hasCase(uint8_t f) { return f >= BYTE && f < FORM_COUNT; }     // Packet Pets old enough to show a pattern or a tail
 
 inline void tail(Builder& b, uint8_t t, int frame) {
   float w = frame & 1 ? 1.0f : 0.0f;
@@ -106,6 +120,11 @@ inline void tail(Builder& b, uint8_t t, int frame) {
   if (t == 2) { b.add(33, 34, 3, 1.4f); b.add(36, 30 - w, 1.4f, 3.6f); }
   if (t == 3) { b.add(32.5f, 34, 2.6f, 1.2f); b.add(35.6f, 31.5f, 1.2f, 2.4f); b.add(34, 28.6f - w, 1.8f, 1.2f); }
   if (t == 4) { b.add(33.5f, 32, 2.8f, 2.8f); b.add(35.5f, 28.5f - w, 2.2f, 3.4f, ACCENT); }
+}
+// Antennas, from a Packet Pet parent. They go behind the body, beside whatever is on top of the head.
+inline void aerials(Builder& b, uint8_t f, int frame) {
+  static const uint8_t DX[] = {8, 10, 12, 5, 6, 9, 5, 5, 4, 7}; int i = f - SPROUT; float x = DX[i], y = headTop(f), w = frame & 1;
+  b.pair(x, y, 0.7f, 5); b.pair(x + w * 0.5f, y - 5.5f, 1.9f, 1.9f, WHITE);
 }
 // Markings only ever land on plain body, never on a face line or outside the outline.
 inline void coat(Grid& g, uint8_t c, uint8_t form) {
@@ -145,11 +164,12 @@ inline void hat(Grid& g, uint8_t h, uint8_t form, int bob) {
   if (h == WIZARD) { g.dot(20, y - 3, WHITE); g.dot(22, y - 6, WHITE); }
 }
 
-inline void shape(Grid& g, uint8_t form, Mood m, int frame, uint8_t tl);
+inline void shape(Grid& g, uint8_t form, Mood m, int frame, uint8_t tl, uint8_t keep = 0);
 // frame counts 0,1,2,3 at the animation rate. Even and odd frames bob; frame 3 blinks.
 inline void draw(Grid& g, uint8_t form, Mood m, int frame, const Look& k = Look()) {
   frame &= 3; bool genes = hasGenes(form); int bob = m == SLEEP ? 0 : frame & 1, e = eyeRow(form) + bob, d = eyeGap(form);
-  shape(g, form, m, frame, genes ? k.g.tail : 0);
+  shape(g, form, m, frame, genes || hasCase(form) ? k.g.tail : 0, genes ? k.g.keep : 0);
+  if (hasCase(form) && k.g.coat) coat(g, k.g.coat, form);
   if (genes) {
     coat(g, k.g.coat, form);
     for (int s = -1; s <= 1; s += 2) {
@@ -165,11 +185,13 @@ inline void draw(Grid& g, uint8_t form, Mood m, int frame, const Look& k = Look(
   hat(g, k.hat, form, bob);
 }
 
-inline void shape(Grid& g, uint8_t form, Mood m, int frame, uint8_t tl) {
+inline void shape(Grid& g, uint8_t form, Mood m, int frame, uint8_t tl, uint8_t keep) {
   Builder b;
   float bob = (m == SLEEP || form == EGG || form == PARCEL) ? 0 : (frame & 1 ? 1.0f : 0.0f);
   float arm = m == HAPPY ? (frame & 1 ? -5.0f : -2.0f) : bob;         // arms go up when happy
   if (tl) tail(b, tl, m == SLEEP ? 0 : frame);
+  if (tl && hasCase(form)) for (int i = 0; i < b.k; i++) b.s[i].x = 40 - b.s[i].x;       // on the left: shields and staffs are on the right
+  if (keep == AERIALS) aerials(b, form, m == SLEEP ? 0 : frame);
   switch (form) {
     case EGG: {
       float sway = frame == 1 ? -1.0f : frame == 3 ? 1.0f : 0.0f;
@@ -326,7 +348,7 @@ inline void shape(Grid& g, uint8_t form, Mood m, int frame, uint8_t tl) {
 // The last few drawings are kept, because the ESP32-C3 has no float unit and redraws twice a second.
 inline const Grid& cached(uint8_t form, Mood m, int frame, const Look& k = Look()) {
   struct Slot { Grid g; uint64_t key = ~0ull; }; static Slot slot[8]; static uint8_t next = 0;
-  uint64_t key = (uint64_t)form << 40 | (uint64_t)k.g.coat << 32 | k.g.tail << 24 | k.g.cheek << 21 | k.g.brow << 18 | k.elder << 17 | k.hat << 12 | m << 4 | (frame & 3);
+  uint64_t key = lookKey(form, m, frame, k);
   for (Slot& s : slot) if (s.key == key) return s.g;
   Slot& s = slot[next++ & 7]; s.g = Grid(); draw(s.g, form, m, frame, k); s.key = key; return s.g;
 }

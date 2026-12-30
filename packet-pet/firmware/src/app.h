@@ -9,6 +9,7 @@
 #include "air.h"
 #include "backup.h"
 #include "dojo.h"
+#include "egg_code.h"
 #include "findings.h"
 #include "kit.h"
 #include "lab.h"
@@ -47,7 +48,7 @@ struct Gear {
 class App {
  public:
   static constexpr int W = 320, H = 170;
-  enum Mode : uint8_t { HOME, SCOUT, NETS, GUARD, CONSENT, LAB, REPORT, DOJO, STATS, SETTINGS, PORTAL, VISIT, MET, ALERT, MENU, TAGS, METER, FIND, DEVICES, LOG, PASS, DAILY_END, BITS, WALL, WALL_END, QUESTS, BADGES, LOCKER, THEMES, FORK, NEWS, WEB, MODES };
+  enum Mode : uint8_t { HOME, SCOUT, NETS, GUARD, CONSENT, LAB, REPORT, DOJO, STATS, SETTINGS, PORTAL, VISIT, MET, ALERT, MENU, TAGS, METER, FIND, DEVICES, LOG, PASS, DAILY_END, BITS, WALL, WALL_END, QUESTS, BADGES, LOCKER, THEMES, FORK, NEWS, WEB, CODE, TYPING, MODES };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_ALARM, T_WIN, T_GROW, T_TICK };
   packet::Core core; air::Watch watch; tags::Tracker tracker; kit::Locker locker; kit::Register devices; findings::Book book; findings::Daily pick; kit::Untold untold{};
   Mode mode = HOME; Tune tune = T_NONE; bool dirty = false; int battery = -1; bool charging = false;
@@ -113,12 +114,20 @@ class App {
   void met(const visit::Hello& h) {
     if (mode != VISIT) return;
     guest = h; cheered = core.visited(); if (cheered) { locker.badge(kit::B_FRIEND); locker.earn(5); if (h.gift != 255) core.gifted(); }
+    family = byCode = false; lonely = courting && !h.court; hopeful = !courting && h.court;
+    if (courting && h.court && core.canPair()) { core.pair(visit::partner(h)); family = true; }
     mode = MET; t0 = now_; tune = T_WIN; dirty = true;
   }
-  critter::Look look() const { critter::Look k; k.hat = core.p.form == critter::PARCEL ? 0 : locker.k.hat; return k; }
-  void portrait(visit::Hello& h) const {
-    memset(&h, 0, sizeof h); critter::Grid g; critter::draw(g, core.p.form, critter::HAPPY, 0, look()); critter::toPortrait(g, h.pic);
-    strncpy(h.name, critter::name(core.p.form), 11); h.generation = core.p.generation; h.kind = 1; h.form = core.p.form; h.gift = core.p.age / 97 % 8;   // brings a Pocket Pet something to eat
+  void metOld() { if (mode == VISIT) oldAt = now_ ? now_ : 1; }          // that pet's firmware speaks another version
+  bool oldNear() const { return oldAt && now_ - oldAt < 4000; }
+  critter::Look look() const { critter::Look k; k.g = core.p.g; k.hat = core.p.form == critter::PARCEL ? 0 : locker.k.hat; return k; }
+  static void picture(visit::Hello& h, uint8_t kind, uint8_t form, const critter::Look& k) {
+    memset(&h, 0, sizeof h); critter::Grid g; critter::draw(g, form, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic);
+    strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g);
+  }
+  void code(char* out) const { critter::Partner me; me.kind = 1; me.form = core.p.form; me.g = core.p.g; egg::write(me, out); }     // only for an adult
+  void portrait(visit::Hello& h) const {                    // made once, at the start of a visit
+    picture(h, 1, core.p.form, look()); h.generation = core.p.generation; h.court = courting && core.canPair(); h.gift = core.p.age / 97 % 8;   // brings a Pocket Pet something to eat
   }
 
   void update(const Keys& k, uint32_t now) {
@@ -199,7 +208,7 @@ class App {
       case FORK:
         if (k.c) menu(ME_M);
         if (k.b) armed = true;
-        if (armed && core.master() && k.bHeld > 1500) { if (locker.k.forks < 255) locker.k.forks++; locker.badge(kit::B_FORK); locker.earn(200); core.fork(core.p.rng ^ now); lastForm = core.p.form; tune = T_GROW; dirty = true; home(); say("a new parcel, same family"); }
+        if (armed && core.canFork() && k.bHeld > 1500) { bool two = core.p.hasMate; if (core.master()) { if (locker.k.forks < 255) locker.k.forks++; locker.badge(kit::B_FORK); locker.earn(200); } core.fork(core.p.rng ^ now); lastForm = core.p.form; tune = T_GROW; dirty = true; home(); say(two ? "a parcel from both of us" : "a new parcel, same family"); }
         break;
       case SETTINGS:
         if (k.a) row = (row + 1) % 5;
@@ -216,7 +225,17 @@ class App {
         break;
       case PORTAL: if (k.c) home(); break;
       case VISIT: if (k.c || now - t0 > 20000) home(); break;
-      case MET: if (now - t0 > 6000 || (k.any() && now - t0 > 1600)) home(); break;      // long enough for the other pet to hear us
+      case CODE: if (k.a || k.c) menu(VISIT_M); if (k.b) { if (core.canPair()) { typing = egg::Typing(); typed = ""; mode = TYPING; tune = T_CLICK; } else tune = T_NO; } break;
+      case TYPING: {
+        egg::Typing::Said t = typing.key(k.a, k.b, k.c); if (t == egg::Typing::MOVED) { tune = T_CLICK; typed = ""; } if (t == egg::Typing::LEAVE) mode = CODE; if (t != egg::Typing::FULL) break;
+        critter::Partner m; char mine[egg::LETTERS + 1]; code(mine);
+        if (!egg::read(typing.s, m)) typed = "no pet has this code";
+        else if (!strcmp(mine, typing.s)) typed = "that is my own code";
+        else if (!core.canPair()) typed = "not now";
+        else { critter::Look l; l.g = m.g; picture(guest, m.kind, m.form, l); core.pair(m); cheered = lonely = hopeful = false; family = byCode = true; mode = MET; t0 = now; tune = T_WIN; dirty = true; break; }
+        tune = T_NO; break;
+      }
+      case MET: if (now - t0 > 6000 || (k.any() && now - t0 > 2500)) home(); break;      // long enough for the other pet to hear us
       case NEWS: if (now - t0 > 5000 || (k.any() && now - t0 > 700)) home(); break;
       case ALERT:
         if (now - t0 < 700) break;                          // so a press meant for something else does not dismiss it
@@ -251,21 +270,23 @@ class App {
   const dojo::Question& question() const { return q; }
   const dojo::Packet& packet() const { return dojo::PACKETS[pkt]; }
   int bitTarget() const { return want; }
+  int homeItem() const { return item; }
 
  private:
-  enum MenuId : uint8_t { DOJO_M, TOOLS_M, ME_M };
+  enum MenuId : uint8_t { DOJO_M, TOOLS_M, ME_M, VISIT_M };
   struct Entry { const char* name; const char* note; Mode m; };
-  static constexpr int MENU_N[3] = {4, 7, 7};
-  static constexpr Entry MENUS[3][7] = {
+  static constexpr int MENU_N[4] = {4, 7, 7, 3};
+  static constexpr Entry MENUS[4][7] = {
     {{"Practice", "endless questions", DOJO}, {"Daily ten", "once a day, for bits", DAILY_END}, {"Bit trainer", "build the number", BITS}, {"Firewall", "let it in or not?", WALL}},
     {{"Tag watch", "is a tracker with me?", TAGS}, {"Channel meter", "which one is quiet?", METER}, {"My devices", "who is on my WiFi", DEVICES}, {"Alert log", "what I noticed", LOG}, {"Passphrase", "72 random bits", PASS}, {"Find a signal", "pick one, walk to it", NETS}, {"Fix-it page", "findings, on my phone", WEB}},
-    {{"Stats", "how am I doing", STATS}, {"Quests", "three a day", QUESTS}, {"Badges", "what I achieved", BADGES}, {"Hats", "spend my bits", LOCKER}, {"Themes", "new colours", THEMES}, {"Fork", "for masters only", FORK}, {"Settings", "WiFi, sound, light", SETTINGS}}};
-  static const char* menuTitle(int i) { static const char* const n[] = {"Dojo", "Toolbox", "Me"}; return n[i]; }
+    {{"Stats", "how am I doing", STATS}, {"Quests", "three a day", QUESTS}, {"Badges", "what I achieved", BADGES}, {"Hats", "spend my bits", LOCKER}, {"Themes", "new colours", THEMES}, {"Fork", "a new parcel, same family", FORK}, {"Settings", "WiFi, sound, light", SETTINGS}},
+    {{"Say hello", "hold two pets close", VISIT}, {"Merge", "two adults, one parcel", MET}, {"Egg code", "with a friend far away", CODE}}};
+  static const char* menuTitle(int i) { static const char* const n[] = {"Dojo", "Toolbox", "Me", "Visit"}; return n[i]; }
 
   Gear* gear = nullptr; uint32_t now_ = 0, t0 = 0, saidAt = 0; int item = 0, row = 0, sinceSave = 0; uint8_t lastForm = 0, which = 0, newsBadge = 0; Mode from = HOME;
   uint32_t dailyAt = 0, guardAt = 0, guardDay = 0; int guardMin = 0;
   uint32_t cheerAt = 0, alertAt = 0; int redBefore = 0;
-  bool armed = false, paid = false, sure = false, cheered = false; char speech[64] = "", detail[48] = ""; uint8_t who[6] = {0}; visit::Hello guest{}; kit::Past was{};
+  bool armed = false, paid = false, sure = false, cheered = false, courting = false, family = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; const char* typed = ""; uint32_t oldAt = 0; char speech[64] = "", detail[48] = ""; uint8_t who[6] = {0}; visit::Hello guest{}; kit::Past was{};
   dojo::Question q{}; int picked = -1; uint32_t answeredAt = 0; int daily = -1, dailyRight = 0;                    // daily: -1 = practice, else question number
   uint8_t target[6] = {0}; bool seekTag = false, fresh = false; char seekName[34] = ""; int level = -100, best = -100;    // signal finder
   char pass[32] = ""; int want = 0, bits = 0, cursor = 0, solved = 0; uint32_t rightAt = 0; bool wrong = false;                         // passphrase, bit trainer
@@ -284,7 +305,7 @@ class App {
       case 2: if (gear->hasWifi()) mode = CONSENT; else needWifi(); armed = false; break;
       case 3: menu(DOJO_M); break;
       case 4: menu(TOOLS_M); break;
-      case 5: mode = VISIT; t0 = now_; gear->job(Gear::VISIT); break;
+      case 5: menu(VISIT_M); break;
       default: menu(ME_M); break;
     }
   }
@@ -300,10 +321,15 @@ class App {
       case NETS: mode = m; gear->job(Gear::SCOUT); break;
       case PASS: mode = m; newPass(); break;
       case WEB: openPage(); break;
+      case MET: if (!core.canPair()) { row = 1; tune = T_NO; say(noPair(), false); break; } [[fallthrough]];
+      case VISIT: courting = m == MET; oldAt = 0; mode = VISIT; t0 = now_; gear->job(Gear::VISIT); break;
       default: mode = m; break;
     }
   }
   void openPage() { if (!gear->hasWifi()) { home(); needWifi(); return; } mode = WEB; t0 = now_; gear->job(Gear::WEB); }
+  const char* noPair() const { return core.p.hasMate ? "a parcel is waiting" : core.p.glitched ? "f1rst f33d m3" : "for adults only"; }
+  // What came of a visit.
+  const char* metLine() const { return family ? guest.kind ? "Merged! Fork makes the parcel." : "Merged! It will have a tail." : lonely ? "They only came to say hello." : hopeful ? "They hoped for an egg." : cheered ? "New friend!" : "Back so soon!"; }
   void needWifi() { tune = T_NO; say("set up your WiFi first", false); }
   static bool askable(uint8_t a) { return a == air::NEW_TWIN || a == air::FAKE_TWIN || a == air::ARP_SWAP || a == air::NEW_DEVICE || a == air::FOLLOWED; }
   void summary(char* s, int n) const {
@@ -384,6 +410,7 @@ class App {
   struct Status { const char* word; uint16_t colour; };
   Status status(critter::Mood m) const;
   int hop() const { return act() == 3 && mood() == critter::IDLE && now_ % 6000 < 1000 && now_ % 500 < 250 ? 5 : 0; }
+  void pair(LGFX_Sprite& g, int x, int y);
   void lantern(LGFX_Sprite& g, int x, int y);
   void glass(LGFX_Sprite& g, int x, int y);
   void scent(LGFX_Sprite& g, int x, int y);

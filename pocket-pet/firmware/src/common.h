@@ -40,17 +40,20 @@ static void play(App::Tune t) {
 
 // ---- saving ------------------------------------------------------------------
 static bool load() {
-  pet::Pet p; world::World w;
-  if (prefs.getBytesLength("pet") != sizeof p || prefs.getBytes("pet", &p, sizeof p) != sizeof p || !pet::valid(p)) return false;
-  if (prefs.getBytesLength("world") != sizeof w || prefs.getBytes("world", &w, sizeof w) != sizeof w || !world::valid(w)) return false;
-  app.core.p = p; app.home.w = w; return true;
+  static uint8_t a[sizeof(pet::Pet)], b[sizeof(world::World)]; static const char* const KEY[2][2] = {{"pet3", "world2"}, {"pet", "world"}};
+  for (auto& k : KEY) {                                       // v0.3 and before used the second pair. It stays as it was, so going back to v0.3 finds that pet
+    size_t n = prefs.getBytesLength(k[0]), m = prefs.getBytesLength(k[1]); if (!n || !m || n > sizeof a || m > sizeof b) continue;
+    pet::Pet p; world::World w; if (prefs.getBytes(k[0], a, n) != n || prefs.getBytes(k[1], b, m) != m || !pet::read(a, n, p) || !world::read(b, m, w)) continue;
+    app.core.p = p; app.home.w = w; return true;
+  }
+  return false;
 }
 // A full save is made every 15 minutes and after everything you do. In between only the number of minutes since then is stored,
 // which wears the flash far less, so that switching off loses no more than a minute.
 static void keepMinutes(int n) { static int last = -1; if (n != last) { prefs.putUChar("since", n); last = n; } }
 static void save() {
   app.core.p.sum = pet::checksum(app.core.p); app.home.w.sum = world::checksum(app.home.w);
-  prefs.putBytes("pet", &app.core.p, sizeof(pet::Pet)); prefs.putBytes("world", &app.home.w, sizeof(world::World)); app.saved(); keepMinutes(0);
+  prefs.putBytes("pet3", &app.core.p, sizeof(pet::Pet)); prefs.putBytes("world2", &app.home.w, sizeof(world::World)); app.saved(); keepMinutes(0);
 }
 
 // ---- commands over USB: save, load <text>, time 2027-01-31 18:05 -----------------
@@ -81,17 +84,17 @@ static int percent(float v) {
 }
 
 // ---- visits: the radio is on only while the Visit screen is open --------------
-static volatile bool heard = false; static visit::Hello inbox; static bool radioOn = false; static uint32_t goodbyeAt = 0;
+static volatile bool heard = false, heardOld = false; static visit::Hello inbox; static bool radioOn = false; static visit::Meeting meeting;
 static void onRadio(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
   if (heard || !info || !info->rx_ctrl || info->rx_ctrl->rssi < visit::MIN_RSSI) return;
   static visit::Hello h;
-  if (visit::open(data, len, h)) { inbox = h; heard = true; }
+  if (visit::open(data, len, h)) { inbox = h; heard = true; } else if (visit::stranger(data, len)) heardOld = true;
 }
 static void radio(bool on) {
   if (on == radioOn) return;
   radioOn = on;
   if (on) {
-    heard = false;
+    heard = heardOld = false;
     WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.disconnect();
     esp_wifi_set_channel(visit::CHANNEL, WIFI_SECOND_CHAN_NONE);
     if (esp_now_init() != ESP_OK) { Serial.println("radio failed"); return; }
@@ -101,15 +104,14 @@ static void radio(bool on) {
   } else { esp_now_deinit(); WiFi.mode(WIFI_OFF); }
 }
 static void visitLoop(uint32_t now) {
-  static uint32_t lastSend = 0; static bool met = false;
-  if (app.wantVisit) { met = false; radio(true); }
-  if (!radioOn) return;
-  if (heard && !met && app.wantVisit) { met = true; app.met(inbox); goodbyeAt = now + VISIT_MS; }
+  static uint32_t lastSend = 0; static bool begun = false;
+  if (!app.wantVisit && !radioOn) { begun = false; return; }
+  if (app.wantVisit && (!begun || meeting.met())) { visit::Hello h; app.portrait(h); meeting.begin(h, esp_random()); begun = true; radio(true); heard = heardOld = false; }
+  if (heard) { if (app.wantVisit && meeting.hear(inbox, now)) app.met(meeting.guest); heard = false; }
+  if (heardOld) { heardOld = false; app.metOld(); }
   if (now - lastSend > 180) {
-    lastSend = now;
-    visit::Hello h; app.portrait(h); h.sawYou = met; visit::seal(h);
-    static const uint8_t ALL[6] = {255, 255, 255, 255, 255, 255};
-    esp_now_send(ALL, (const uint8_t*)&h, sizeof h);
+    lastSend = now; static const uint8_t ALL[6] = {255, 255, 255, 255, 255, 255};
+    const visit::Hello& h = meeting.say(); esp_now_send(ALL, (const uint8_t*)&h, sizeof h);
   }
-  if (!app.wantVisit && (!met || (int32_t)(now - goodbyeAt) > 0)) radio(false);
+  if (!app.wantVisit && (!meeting.met() || meeting.over(now))) { radio(false); begun = false; }
 }

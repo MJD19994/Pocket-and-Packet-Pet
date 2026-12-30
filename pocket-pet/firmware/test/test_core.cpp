@@ -1,11 +1,12 @@
 // Runs whole pet lifetimes on a PC.  Build:  g++ -std=c++17 -O2 -I../src -I../../../shared test_core.cpp -o t && ./t
 #include <cstdio>
 #include <cstdlib>
+#define protected public   // the tests may look inside
 #include "app.h"
 #include "backup.h"
 using namespace pet;
 static long checks = 0, bad = 0;
-#define CHECK(x) do { checks++; if (!(x)) { bad++; printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
+#define CHECK(x) do { checks++; if (!(x)) { bad++; if (bad < 20) printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
 
 static void sane(const Pet& p) {
   CHECK(p.hunger <= 4 && p.happy <= 4 && p.manners <= 4 && p.poop <= 4);
@@ -79,7 +80,7 @@ int main() {
         if (c.canPlay() == OK && (c.p.happy < 3 || (hour >= 18 && taste == 3))) k.played(k.rnd(world::GAME_COUNT), k.rnd(3) > 0);
         if (c.canAct()) { k.walked(taste == 0 ? 600 : 200); for (int i = 0; i < world::PLOTS; i++) { k.harvest(i); if (!k.w.plot[i].crop && (taste == 1 || hour == 9)) { int s = k.rnd(world::CROP_COUNT); if (!k.w.seeds[s]) k.buySeed(s); k.plant(i, s); } k.water(i); } int f = k.rnd(world::FOOD_COUNT); if (k.w.pantry[f]) k.feed(f); }
         if (hour == 10 || hour == 14) k.focusLeft = 25;
-        if (c.canCourt() && k.rnd(50) == 0) { c.court(c.wild(), critter::KITTLE); k.badge(world::B_EGG2); }
+        if (c.canCourt() && k.rnd(50) == 0) { { critter::Partner m; m.kind = k.rnd(4) == 0; m.form = m.kind ? critter::SENTRY : critter::KITTLE; m.g = c.wild(); c.court(m); }; k.badge(world::B_EGG2); }
         if ((hour == 12 || (hour == 17 && taste == 2)) && (taste == 2 || k.rnd(9) == 0) && c.visited()) k.met(true);
         for (int h = 1; h < critter::HAT_COUNT; h++) if (k.w.coins > world::HATS[h].price + 40 && k.buyHat(h)) bought++;
         for (int r = 1; r < world::ROOMS; r++) if (k.w.coins > world::ROOM[r].price + 40 && k.buyRoom(r)) bought++;
@@ -102,7 +103,8 @@ int main() {
     for (long i = 0; i < 400000; i++) {
       now += a.fast() ? 30 : 500; Keys k; int r = rand() % 14; k.a = r == 0 || r > 9; k.b = r == 1 || r == 2; k.c = r == 3 && (run & 2 || rand() % 3 == 0);
       while ((int32_t)(now - nextMin) >= 0) { nextMin += 60000; for (int q = run % 3 ? 1 : 60; q--;) a.minute(); }
-      a.update(k, now); modes[a.mode]++; if (a.mode != last) { last = a.mode; since = i; } if (i - since > 20000) { stuck++; since = i; }
+      a.update(k, now); modes[a.mode]++; if (a.mode != last) { last = a.mode; since = i; } if (a.mode == App::TYPING && i - since > 3000) a.mode = App::MAIN; if (i - since > 20000) { stuck++; since = i; }
+      if (i % 300 == 0 && a.mode == App::MAIN && a.core.alive()) { pet::Pet& p = a.core.p; if (p.stage != pet::S_ADULT) { p.stage = pet::S_ADULT; p.form = critter::FIRST_ADULT + rand() % 8; p.age = 5 * 1440; } p.tCourt = 9999; if (rand() & 1) { critter::Partner m; m.kind = rand() & 1; m.form = m.kind ? critter::ORACLE : critter::KITTLE; a.core.court(m); a.mode = App::FAMILY; } else { a.mode = App::CODE; } }   // rare screens
       if (i % 25 == 0) { a.draw(cv, i); sane(a.core.p); a.home.w.sum = world::checksum(a.home.w); CHECK(world::valid(a.home.w)); a.core.p.sum = checksum(a.core.p); CHECK(valid(a.core.p)); }
       if (a.wantVisit && rand() % 200 == 0) { visit::Hello h; a.portrait(h); visit::seal(h); visit::Hello o; CHECK(visit::open((uint8_t*)&h, sizeof h, o)); a.met(o); }
       a.tune = App::T_NONE;
@@ -166,6 +168,7 @@ int main() {
       boot(b); b.update(B, t += 100); CHECK(b.mode == App::SET_CLOCK); b.netTime(2027, 6, 1, 500); CHECK(b.mode == App::MAIN && b.core.p.clock == 500 && !b.canFixTime()); }
     puts("3000 power cuts: same pet, same clock"); }
 
+#include "test_family.h"
   // Rubbish from the radio must be refused.
   App a; a.begin(false, true, 3); visit::Hello good; a.portrait(good); visit::seal(good); visit::Hello out; uint8_t buf[256];
   for (int i = 0; i < 200000; i++) { int n = rand() % 251; for (int j = 0; j < n; j++) buf[j] = rand(); CHECK(!visit::open(buf, n, out)); }

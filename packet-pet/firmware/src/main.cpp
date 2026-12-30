@@ -66,13 +66,15 @@ static void play(App::Tune t) {
 }
 static bool load() {
   packet::Pet p; kit::Kit k;
-  if (prefs.getBytesLength("pet") != sizeof p || prefs.getBytes("pet", &p, sizeof p) != sizeof p || !packet::valid(p)) return false;
+  // "pet" is the save of v0.3 and before. It stays as it was, so going back to that version finds the pet of that day.
+  auto found = [&](const char* key) { uint8_t b[sizeof p]; size_t n = prefs.getBytesLength(key); return n && n <= sizeof b && prefs.getBytes(key, b, n) == n && packet::read(b, n, p); };
+  if (!found("pet3") && !found("pet")) return false;
   if (prefs.getBytesLength("kit") != sizeof k || prefs.getBytes("kit", &k, sizeof k) != sizeof k || !kit::valid(k)) return false;
   app.core.p = p; app.locker.k = k; return true;
 }
 static void save() {
   app.core.p.sum = packet::checksum(app.core.p); app.locker.k.sum = kit::checksum(app.locker.k);
-  prefs.putBytes("pet", &app.core.p, sizeof(packet::Pet)); prefs.putBytes("kit", &app.locker.k, sizeof(kit::Kit));
+  prefs.putBytes("pet3", &app.core.p, sizeof(packet::Pet)); prefs.putBytes("kit", &app.locker.k, sizeof(kit::Kit));
 }
 
 // ---- over USB: log, report, save, load <text> ----

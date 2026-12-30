@@ -6,6 +6,7 @@
 #pragma once
 #include <stdio.h>
 #include "canvas.h"
+#include "egg_code.h"
 #include "icons.h"
 #include "pet_core.h"
 #include "visit.h"
@@ -15,7 +16,7 @@ struct Keys { bool a = false, b = false, c = false; bool any() const { return a 
 
 class App {
  public:
-  enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, NET, LEFT_HOME };
+  enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, NET, CODE, TYPING, WAVE_OFF, LEFT_HOME };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_CALL, T_WIN, T_LOSE, T_GROW, T_BYE, T_ALARM, T_DO, T_MI, T_SO };
   // "WiFi time", only in the colour build and only if you set it up in Settings: wifi_time.h does the work and keeps these up to date.
   enum NetState : uint8_t { N_IDLE, N_LOOKING, N_PAGE, N_JOINING, N_ASKING, N_SET, N_FAR, N_REFUSED, N_SILENT };
@@ -59,7 +60,7 @@ class App {
     if (sinceNet < NET_GAP) sinceNet++; else if (netSaved && core.p.clock == NET_AT && wish == W_NONE && !netPage()) askNet(true);
     if (++sinceSave >= SAVE_EVERY) { sinceSave = 0; dirty = true; }
     if (core.p.form != lastForm) { lastForm = core.p.form; tune = T_GROW; dirty = true; if (core.p.stage == pet::S_BABY) { home.w.birthM = home.w.month; home.w.birthD = home.w.day; } home.grew(lastForm); }
-    if (wasHome && !core.alive()) { tune = T_BYE; dirty = true; home.left(core.p.gone == pet::EXPLORER); mode = LEFT_HOME; wantVisit = false; home.focusLeft = 0; }
+    if (wasHome && !core.alive()) moveOut();
     pet::Call now = core.call();
     if (now != pet::NONE && (now != before || core.p.tCall % 5 == 0) && core.p.tCall < 30 && !home.focusLeft) tune = T_CALL;
   }
@@ -84,20 +85,27 @@ class App {
   void netMissed(uint32_t now) { if (fixTime) fixUntil = now + FIX_TIME_MS; }   // no time from the internet, so B may set the clock after all
   void steps(uint32_t n) { home.walked(n); }
 
-  void met(const visit::Hello& h) {   // main.cpp heard another pet
+  void met(const visit::Hello& h) {   // common.h: this pet and another one have both heard each other
     if (mode != VISIT || !wantVisit) return;
-    guest = h; wantVisit = false; cheered = core.visited(); home.met(cheered); gift = -1; family = false;
+    guest = h; wantVisit = false; cheered = core.visited(); home.met(cheered); gift = -1; family = byCode = false; lonely = courting && !h.court; hopeful = !courting && h.court;
     if (cheered && h.gift < world::FOOD_COUNT) { gift = h.gift; if (home.w.pantry[gift] < 99) home.w.pantry[gift]++; }
-    if (courting && h.court && h.kind == 0 && core.canCourt()) { critter::Genes g = {h.genes[0], h.genes[1], h.genes[2], h.genes[3]}; core.court(g, h.form); family = true; home.badge(world::B_EGG2); }
+    if (courting && h.court && core.canCourt()) pairUp(visit::partner(h));
     mode = MET; t0 = now_; tune = T_WIN; dirty = true;
   }
-  void portrait(visit::Hello& h) {
-    memset(&h, 0, sizeof h);
-    critter::Look k = home.look(); critter::Grid g; critter::draw(g, core.p.form, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic);
-    strncpy(h.name, critter::name(core.p.form), 11); h.generation = core.p.generation; h.kind = 0; h.form = core.p.form;
-    h.genes[0] = k.g.coat; h.genes[1] = k.g.tail; h.genes[2] = k.g.cheek; h.genes[3] = k.g.brow; h.gift = giving;
-    h.court = courting && (family || core.canCourt());                   // still says yes for a moment after it has agreed
+  void showFamily() { go(FAMILY); }                                      // for the PC tests
+  void showStats() { go(STATS); }
+  void metOld() { if (mode == VISIT) oldAt = now_ ? now_ : 1; }          // that pet's firmware speaks another version
+  bool oldNear() const { return oldAt && now_ - oldAt < 4000; }
+  static void picture(visit::Hello& h, uint8_t kind, uint8_t form, const critter::Look& k) {
+    memset(&h, 0, sizeof h); critter::Grid g; critter::draw(g, form, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic);
+    strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g); h.gift = 255;
   }
+  void portrait(visit::Hello& h) {                                        // made once, at the start of a visit
+    picture(h, 0, core.p.form, home.look()); h.generation = core.p.generation; h.gift = giving; h.court = courting && core.canCourt();
+  }
+  // Your pet's own egg code. Only a grown-up has one.
+  bool hasCode() const { return core.alive() && core.p.stage == pet::S_ADULT; }
+  void code(char* out) const { critter::Partner me; me.kind = 0; me.form = core.p.form; me.g = core.p.g; egg::write(me, out); }
 
   void update(Keys k, uint32_t now) {
     now_ = now;
@@ -195,7 +203,9 @@ class App {
       case DECOR: { int n = owned(w.rooms, world::ROOMS); if (k.a) item = (item + 1) % n; if (k.b) { w.room = rows[item]; dirty = true; tune = T_OK; } if (k.c) go(PLACES); break; }
       case ALBUM: if (k.a || k.b) item = (item + 1) % 8; if (k.c) go(PLACES); break;
       case BADGE_LIST: if (k.a || k.b) item = (item + 1) % 4; if (k.c) go(PLACES); break;
-      case TODAY: case FAMILY: if (k.any()) go(PLACES); break;
+      case FAMILY: if (k.b && core.canLeave()) { go(WAVE_OFF); tune = T_CLICK; break; } if (k.any()) go(PLACES); break;
+      case WAVE_OFF: if (k.b && core.leave()) moveOut(); else if (k.a || k.c) go(FAMILY); break;
+      case TODAY: if (k.any()) go(PLACES); break;
       case FOCUS:
         if (k.b) { home.focusLeft = home.focusLeft ? 0 : 25; tune = home.focusLeft ? T_OK : T_NO; }
         if (k.c) go(PLACES);
@@ -222,15 +232,29 @@ class App {
         break;
       case SCENE: if (now - t0 > (what == SC_CLEAN ? 1600u : 2400u) || (k.c && now - t0 > 300)) go(MAIN); break;
       case VISIT_MENU:
-        if (k.a) item ^= 1;
+        if (k.a) item = (item + 1) % 3;
         if (k.c) go(MAIN);
         if (k.b) {
-          if (item == 1 && !core.canCourt()) { note(core.p.stage != pet::S_ADULT ? "Only for grown-ups" : core.p.hasMate ? "It has a partner" : "Not now", false); break; }
-          courting = item == 1; family = false; giving = core.rnd(world::FOOD_COUNT); go(VISIT); t0 = now; wantVisit = true;
+          if (item == 2) { go(CODE); tune = T_CLICK; break; }
+          if (item == 1 && !core.canCourt()) { note(noEgg(), false); break; }
+          courting = item == 1; family = false; oldAt = 0; giving = core.rnd(world::FOOD_COUNT); go(VISIT); t0 = now; wantVisit = true;
         }
         break;
       case VISIT: if (k.c || now - t0 > 25000) { wantVisit = false; go(MAIN); if (!k.c) tune = T_NO; } break;
       case MET: if (now - t0 > 9000 || (k.any() && now - t0 > 1000)) go(MAIN); break;
+      case CODE:
+        if (k.a || k.c) { go(VISIT_MENU); item = 2; }
+        else if (k.b) { if (core.canCourt()) { typing = egg::Typing(); go(TYPING); tune = T_CLICK; } else note(noEgg(), false); }
+        break;
+      case TYPING: {
+        egg::Typing::Said t = typing.key(k.a, k.b, k.c); if (t == egg::Typing::MOVED) { tune = T_CLICK; noteUntil = 0; } if (t == egg::Typing::LEAVE) go(CODE); if (t != egg::Typing::FULL) break;
+        critter::Partner m; char mine[egg::LETTERS + 1]; code(mine);
+        if (!egg::read(typing.s, m)) note("No egg has this code", false);
+        else if (!strcmp(mine, typing.s)) note("That is your own code", false);
+        else if (!core.canCourt()) note(noEgg(), false);
+        else { critter::Look l; l.g = m.g; picture(guest, m.kind, m.form, l); gift = -1; cheered = lonely = hopeful = false; byCode = true; pairUp(m); mode = MET; t0 = now; tune = T_WIN; dirty = true; }
+        break;
+      }
       case NEWS: if (now - t0 > 5000 || (k.any() && now - t0 > 700)) go(MAIN); break;
       case RINGING:
         if (k.any() || now - t0 > 60000) { go(MAIN); break; }
@@ -292,7 +316,7 @@ class App {
       case WARDROBE: { int n = owned(w.hats, critter::HAT_COUNT); critter::Look k = home.look(); k.hat = rows[item % n]; bool can = p.stage >= pet::S_CHILD; c.centre(6, "Wardrobe", 2); creatureAs(c, 32, 34, p.form, critter::IDLE, tick, k); c.centre(122, world::HATS[k.hat].name, 1); c.centre(136, !can ? "Too small for hats" : k.hat == w.hat ? "wearing it" : ""); foot(c, "A next  B wear  C back"); break; }
       case DECOR: { int n = owned(w.rooms, world::ROOMS); room(c, rows[item % n], true, tick); c.rect(0, 0, 144, 22, false); c.centre(4, "Rooms", 2); creature(c, 32, 64, critter::IDLE, tick); c.rect(0, 147, 144, 21, false); snprintf(s, 40, "%s%s", world::ROOM[rows[item % n]].name, rows[item % n] == w.room ? " (now)" : ""); c.centre(149, s); foot(c, "A next  B use  C back"); break; }
       case ALBUM: {
-        int f = critter::FIRST_ADULT + item; bool seen = w.seen8 >> item & 1; snprintf(s, 32, "Album %d/8", home.count(w.seen8)); c.centre(6, s, 2);
+        int f = critter::FIRST_ADULT + item; bool seen = w.seen >> item & 1; snprintf(s, 32, "Album %d/8", home.count(w.seen)); c.centre(6, s, 2);
         static const char* const HOW[8] = {"Kind and prompt care", "Everyday care", "Fed up on treats", "Left waiting a lot", "Loves long walks", "Loves the garden", "Loves its friends", "Plays in the evening"};
         critter::Look k; const critter::Grid& g = critter::cached(f, critter::IDLE, tick & 1, k);
         for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) if (g.p[y][x]) for (int q = 0; q < 4; q++) { int X = 32 + x * 2 + (q & 1), Y = 30 + y * 2 + (q >> 1); uint8_t v = g.p[y][x]; c.px(X, Y, seen ? v == critter::INK || (v == critter::ACCENT && (X + Y) & 1) : (X + Y) & 1); }
@@ -314,11 +338,19 @@ class App {
       case ALARM: c.centre(10, "Alarm", 2); snprintf(s, 16, "%02d:%02d", w.alarmAt / 60, w.alarmAt % 60); c.centre(48, s, 4); c.centre(92, w.alarmOn ? "ON" : "off", 2); c.centre(124, "A  hour    B  + 5 min"); foot(c, item ? "C  back" : "C  on / off"); break;
       case FAMILY: {
         title(c, "Family"); bool any = false;
-        for (int i = 0; i < 6; i++) if (w.tree[i].days) { any = true; const world::Ancestor& a = w.tree[i]; int x = 4 + (i % 3) * 47, y = 28 + (i / 3) * 58; critter::Look k; k.g.coat = a.coat; k.g.tail = a.tail; creatureAs(c, x, y, a.form, critter::IDLE, 0, k, 1); snprintf(s, 16, "%d d", a.days); c.text(x + 10, y + 43, s); }
+        for (int i = 0; i < 6; i++) if (w.tree[i].days) { any = true; const world::Ancestor& a = w.tree[i]; int x = 4 + (i % 3) * 47, y = 28 + (i / 3) * 58; critter::Look k; k.g = a.g; creatureAs(c, x, y, a.form, critter::IDLE, 0, k, 1); if (a.hasMate) c.icon(x + 1, y + 43, HEART_FULL, 6); snprintf(s, 16, "%d d", a.days); c.text(x + 10, y + 43, s); }
         if (!any) { c.centre(60, "The first of its line."); c.centre(76, "Those who leave home"); c.centre(88, "are remembered here."); }
-        if (p.hasMate) { snprintf(s, 40, "Partner: %s", critter::name(p.mateForm)); c.centre(145, s); }
-        foot(c, "C  back"); break;
+        if (p.hasMate) { snprintf(s, 40, "Egg with %s", critter::name(p.mateForm)); c.centre(145, s); }
+        foot(c, core.canLeave() ? "B wave off   C back" : "C  back"); break;
       }
+      case WAVE_OFF: c.centre(8, "Wave it off?", 2); creature(c, 32, 26, critter::HAPPY, tick); snprintf(s, 40, "%s leaves home now", critter::name(p.form)); c.centre(112, s); c.centre(126, "and its egg hatches."); c.centre(140, "This can't be undone"); foot(c, "B goodbye   C stay"); break;
+      case CODE:
+        c.centre(6, "Egg code", 2); if (hasCode()) { code(s); c.frame(8, 34, 128, 34); c.centre(41, s, 3); c.centre(78, "A friend who types this"); c.centre(90, "gets an egg with"); snprintf(s, 40, "your %s.", critter::name(p.form)); c.centre(102, s); c.centre(126, "Have a friend's code?"); } else { c.centre(50, "Your pet gets a code"); c.centre(64, "when it is grown up."); }
+        foot(c, hasCode() ? "B type it   C back" : "C  back"); break;
+      case TYPING:
+        c.centre(4, "Friend's code"); for (int i = 0; i < egg::LETTERS; i++) { int x = 12 + i * 21; c.rect(x, 38, 15, 2); if (typing.s[i] && i < typing.n) { char t[2] = {typing.s[i], 0}; c.text(x + 2, 20, t, 2); } }
+        for (int r = 0; r < egg::ROWS; r++) for (int i = 0; i < egg::COLS; i++) { char t[2] = {egg::ABC[r * egg::COLS + i], 0}; int x = 8 + i * 16, y = 50 + r * 24; c.text(x + 3, y + 3, t, 2); if (typing.n < egg::LETTERS && r == typing.row && (!typing.inRow || i == typing.col)) c.invert(x, y, 16, 20); }
+        foot(c, typing.inRow ? "A next  B ok  C row" : "A row  B ok  C delete"); break;
       case SETTINGS: {
         title(c, "Settings");
         const char* v[5] = {"Set clock", "Set date", p.relaxed ? "Pace: relaxed" : "Pace: classic", p.sound ? "Sound: on" : "Sound: off", p.paused ? "Babysitter: ON" : "Babysitter: off"};
@@ -326,19 +358,19 @@ class App {
         c.centre(132, "Babysitter freezes"); c.centre(142, "time for a holiday"); foot(c, "A next  B ok  C back"); break;
       }
       case SCENE: drawScene(c); break;
-      case VISIT_MENU: title(c, "Visit"); row(c, 0, 2, "Say hello", ""); row(c, 1, 2, "Egg for two", ""); creature(c, 32, 66, critter::IDLE, tick); foot(c, "A next  B ok  C back"); break;
+      case VISIT_MENU: title(c, "Visit"); row(c, 0, 3, "Say hello", ""); row(c, 1, 3, "Egg for two", ""); row(c, 2, 3, "Egg code", ""); creature(c, 32, 78, critter::IDLE, tick); foot(c, "A next  B ok  C back"); break;
       case VISIT:
         c.centre(10, courting ? "Courting" : "Visiting", 2); creature(c, 32, 44, critter::IDLE, tick);
         for (int i = 0; i < 3; i++) if ((int)(now_ / 300 % 4) > i) { c.frame(118 + i * 8, 66 - i * 6, 2, 12 + i * 12); c.frame(24 - i * 8, 66 - i * 6, 2, 12 + i * 12); }
-        c.centre(134, "Looking for a friend"); c.centre(148, courting ? "Pick this on both" : "Press Visit on both"); break;
+        c.centre(134, oldNear() ? "That pet needs an" : "Looking for a friend"); c.centre(148, oldNear() ? "update to say hello" : courting ? "Pick this on both" : "Press Visit on both"); break;
       case MET: {
         c.centre(6, family ? "In love!" : "Hello!", 2); creature(c, -6, 40, critter::HAPPY, tick);
         int up = (tick & 1) ? 4 : 0;
         for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) if (critter::portraitBit(guest.pic, 39 - x, y)) c.rect(70 + x * 2, 40 + up + y * 2, 2, 2);
         if (family) c.icon(65, 34 - up, HEART_FULL, 6, 2);
-        c.rect(0, 126, 144, 1); snprintf(s, 40, "%s came round", guest.name); c.centre(131, s);
+        c.rect(0, 126, 144, 1); snprintf(s, 40, byCode ? "An egg with %s" : "%s came round", guest.name); c.centre(131, s);
         if (gift >= 0) { snprintf(s, 40, "Gift: %s", world::FOODS[gift].name); c.centre(143, s); }
-        c.centre(155, family ? "An egg takes after both" : cheered ? "What a treat!" : "They just played"); break;
+        c.centre(155, metLine()); break;
       }
       case NEWS: c.centre(16, "New badge!", 2); c.frame(47, 46, 50, 50); c.frame(49, 48, 46, 46); c.icon(54, 54, STAR, 7, 5); c.centre(110, world::BADGE[newsBadge % world::BADGES]); c.centre(130, "+5 coins"); break;
       case RINGING: snprintf(s, 16, "%02d:%02d", p.clock / 60, p.clock % 60); c.centre(16, s, 4); creature(c, 32, 56 - (tick & 1) * 4, critter::HAPPY, tick); c.centre(150, "Any button to stop"); break;
@@ -347,7 +379,7 @@ class App {
         c.frame(10, 14, 124, 100); c.frame(12, 16, 120, 96);
         c.centre(24, good ? "Off to see" : "I went to find"); c.centre(36, good ? "the world!" : "someone with time"); c.centre(48, good ? "Thank you" : "for me. No hard"); c.centre(60, good ? "for everything." : "feelings.");
         snprintf(s, 32, "- %s", critter::name(p.form)); c.centre(78, s); snprintf(s, 32, "%d days old", core.days()); c.centre(94, s);
-        c.centre(128, p.hasMate ? "They left an egg." : "It left an egg."); c.centre(144, "B  look after it"); break;
+        c.centre(128, p.hasMate ? "Their egg is hatching" : "It left an egg."); c.centre(144, "B  look after it"); break;
       }
     }
     if (noteUntil && (int32_t)(noteUntil - now_) > 0) { int n = Canvas::width(noteText); c.rect(72 - n / 2 - 6, 70, n + 12, 20, false); c.frame(72 - n / 2 - 5, 71, n + 10, 18); c.centre(76, noteText); }
@@ -360,7 +392,7 @@ class App {
   static constexpr int PLACE_COUNT = 11;
   static constexpr Place PLACE[PLACE_COUNT] = {{"Today's tasks", TODAY}, {"Garden", GARDEN}, {"Shop", SHOP}, {"Wardrobe", WARDROBE}, {"Rooms", DECOR}, {"Album", ALBUM}, {"Badges", BADGE_LIST}, {"Family tree", FAMILY}, {"Focus timer", FOCUS}, {"Alarm clock", ALARM}, {"Settings", SETTINGS}};
   static constexpr const char* GAME[world::GAME_COUNT] = {"Which way?", "Hop!", "Fruit catch", "Echo", "Stop the star", "Higher, lower"};
-  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false;
+  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; uint32_t oldAt = 0;
   uint8_t sel = 8, item = 0, round = 0, wins = 0, step = 0, dirSaid = 0, dirPet = 0, lastForm = 0, seed = 0, newsBadge = 0, giving = 255;
   int8_t gift = -1, eating = -1; uint8_t rows[32]; int won = 0;
   uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; uint32_t dateWas = 0; int sinceSave = 0, sinceNet = 0; uint32_t fixUntil = FIX_TIME_MS; char noteText[28] = "";
@@ -373,6 +405,11 @@ class App {
   void askTime() { go(SET_CLOCK); setup = true; }                         // the clock, then the date
   void askDate() { go(SET_DATE); dateWas = home.date(); if (!home.w.setupLeft) item = 2; }   // later on it is mostly the day that is wrong
   void go(Mode m) { mode = m; item = 0; picking = false; noteUntil = 0; if (m == MAIN) sel = 8; }
+  void moveOut() { tune = T_BYE; dirty = true; home.left(core.p.gone == pet::EXPLORER); go(LEFT_HOME); wantVisit = false; home.focusLeft = 0; }
+  void pairUp(const critter::Partner& m) { core.court(m); family = true; home.badge(world::B_EGG2); }
+  const char* noEgg() const { return core.p.stage != pet::S_ADULT ? "Only for grown-ups" : core.p.hasMate ? "It has an egg already" : core.elder() ? "Too old for an egg" : "Not now"; }
+  // What came of a visit, for the last line.
+  const char* metLine() const { return family ? guest.kind ? "The egg has antennas!" : "The egg is in the nest" : lonely ? "They only said hello" : hopeful ? "They hoped for an egg" : cheered ? "What a treat!" : "They just played"; }
   void backToSettings() { go(SETTINGS); item = 5; }
   void note(const char* s, bool ok) { strncpy(noteText, s, 23); noteText[23] = 0; noteUntil = now_ + 1500; if (!noteUntil) noteUntil = 1; tune = ok ? T_OK : T_NO; dirty = dirty || ok; }
   void scene(What w) {
@@ -543,7 +580,8 @@ class App {
     creature(c, 32 + dx, 64, p.paused ? critter::SLEEP : mood(), (tick % 14 == 13) ? 3 : tick % 3 == 2 ? 0 : tick & 1, 2, ink);
     if (p.asleep || p.paused) for (int i = 0; i < 3; i++) if ((int)(tick % 4) > i) c.icon(98 + i * 9, 62 - i * 9, ZED, 5, 1 + (i > 0), ink);
     if (p.sick && !p.asleep) c.icon(108, 40, SKULL, 7, 2, ink);
-    for (int i = 0; i < p.poop; i++) c.icon(i & 1 ? 2 : 122, 129 - (i / 2) * 18, POOP, 8, 2, ink);
+    if (p.hasMate) { c.rect(0, 118, 32, 28, !ink); creatureAs(c, -4, 100, critter::EGG, critter::IDLE, tick % 12 == 5 ? 1 : tick % 12 == 7 ? 3 : 0, critter::Look(), 1, ink); for (int i = 0; i < 4; i++) c.rect(1 + i, 136 + i * 3, 30 - i * 2, 1 + (i == 3), ink); for (int i = 0; i < 7; i++) c.rect(2 + i * 4, 134 + (i & 1) * 3, 2, 5, ink); }
+    for (int i = 0; i < p.poop; i++) c.icon(i & 1 && !p.hasMate ? 2 : 122, 129 - (p.hasMate ? i : i / 2) * 18, POOP, 8, 2, ink);
     char s[24];
     if (p.paused) c.centre(26, "Babysitter is here", 1, ink);
     else if (sel < 8) c.centre(26, N[sel], 1, ink);

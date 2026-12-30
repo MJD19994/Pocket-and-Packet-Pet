@@ -63,10 +63,10 @@ static void onFrame(void* buf, wifi_promiscuous_pkt_type_t type) {
   xQueueSend(rawQ, &r, 0);                                   // full queue: drop it, more will come
 }
 
-static volatile bool helloWaiting = false; static visit::Hello helloIn;
+static volatile bool helloWaiting = false, helloOld = false; static visit::Hello helloIn; static visit::Meeting meeting;
 static void onHello(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
   if (helloWaiting || !info || !info->rx_ctrl || info->rx_ctrl->rssi < visit::MIN_RSSI) return;
-  static visit::Hello h; if (visit::open(data, len, h)) { helloIn = h; helloWaiting = true; }
+  static visit::Hello h; if (visit::open(data, len, h)) { helloIn = h; helloWaiting = true; } else if (visit::stranger(data, len)) helloOld = true;
 }
 
 // ---- Bluetooth adverts, from the Bluetooth task to the main loop ----
@@ -96,7 +96,7 @@ class RealGear : public Gear {
   lab::Report rep; int prog = 0; uint32_t first = 0, last = 0, me = 0, cursor = 0, stepAt = 0; int phase = 0, tries = 0;
   static constexpr int BATCH = 8; int fds[BATCH]; uint32_t fdIp[BATCH]; int fdServ[BATCH]; int hostI = 0, servI = 0; bool open = false;
   WiFiUDP* shouts = nullptr; uint32_t shoutAt = 0, swept = 0; int answers = 0; bool again = false;
-  WiFiServer* decoys[3] = {nullptr}; uint32_t visitUntil = 0, helloAt = 0;
+  WiFiServer* decoys[3] = {nullptr}; uint32_t helloAt = 0; bool parting = false;
   // guard: router address, newcomers, clock.  tags and meter
   uint32_t gateAt = 0, sweepAt = 0, sweepIp = 0, placeAt = 0, scanAt = 0; int sweepTry = 0, fixed = 0; uint8_t gateOdd[6] = {0}, gateTold[6] = {0}; int gateSeen = 0; bool clockAsked = false, clockGood = false, ble = false, placing = false; uint32_t perSecond[14] = {0};
   String pushUrl; int zone = 0;
@@ -142,7 +142,7 @@ class RealGear : public Gear {
   void job(Job j) override {
     if (j == now_) return;
     // Visit keeps talking for a moment so the other pet hears it too.
-    if (now_ == VISIT && j == IDLE && helloWaiting) { visitUntil = millis() + 1500; now_ = IDLE; return; }
+    if (now_ == VISIT && j == IDLE && meeting.met()) { parting = true; now_ = IDLE; return; }
     stopAll(); now_ = j;
     if (j == IDLE) return;
     if (j == SCOUT || j == METER) { fixed = 0; memset(perSecond, 0, sizeof perSecond); packets = 0; app->watch.restart(millis()); WiFi.mode(WIFI_STA); WiFi.disconnect(); ch = 1; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); listen(true, j == METER); }
@@ -159,7 +159,7 @@ class RealGear : public Gear {
     for (int i = 0; i < 24 && xQueueReceive(rawQ, &r, 0) == pdTRUE; i++) {
       if (app->watch.feed(r.d, r.len, r.rssi, r.ch, now) && now_ == SCOUT) { int k = -1; for (int j = 0; j < app->watch.count; j++) if (!memcmp(app->watch.nets[j].bssid, r.d + 16, 6)) k = j; if (k >= 0) app->newNetwork(app->watch.nets[k]); }
     }
-    if (visitUntil) { hello(now); if ((int32_t)(now - visitUntil) > 0) { visitUntil = 0; if (now_ == IDLE) stopAll(); } }
+    if (parting) { hello(now); if (meeting.over(now)) { parting = false; if (now_ == IDLE) stopAll(); } }
     switch (now_) {
       case METER: if (now - hopAt > HOP_MS) { uint32_t n = packets * 1000 / (now - hopAt); perSecond[ch] = perSecond[ch] ? (perSecond[ch] * 2 + n) / 3 : n; } [[fallthrough]];
       case SCOUT: if (!fixed && now - hopAt > HOP_MS) { hopAt = now; ch = ch % 13 + 1; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); packets = 0; } break;
@@ -167,7 +167,10 @@ class RealGear : public Gear {
       case TAGS: tagLoop(now); break;
       case LAB: keepLink(now); if (joined) clockLoop(); if (joined && prog >= 0 && prog < 100) labStep(now); break;
       case WEB: keepLink(now); if (joined && web) { clockLoop(); web->handleClient(); if (check.state == findings::Check::BUSY) checkStep(now); } break;
-      case VISIT: hello(now); if (helloWaiting) { app->met(helloIn); if (now_ == VISIT) { visitUntil = now + 1500; now_ = IDLE; } } break;
+      case VISIT:
+        hello(now); if (helloWaiting) { bool both = meeting.hear(helloIn, now); helloWaiting = false; if (both) app->met(meeting.guest); }
+        if (helloOld) { helloOld = false; app->metOld(); }
+        break;
       case PORTAL: if (looking && WiFi.scanComplete() != WIFI_SCAN_RUNNING) { looking = false; collect(WiFi.scanComplete()); } if (web) web->handleClient(); if (saved && now - savedAt > 1200) { app->dirty = true; delay(50); ESP.restart(); } break;
       default: break;
     }
@@ -209,7 +212,7 @@ class RealGear : public Gear {
     gate_.close();
     if (ble) { BLE.getScan().stop(); BLE.getScan().resetCallbacks(); BLE.end(); ble = placing = false; xQueueReset(advQ); }
     if (WiFi.getMode() != WIFI_MODE_NULL) { listen(false); esp_now_deinit(); WiFi.disconnect(true); WiFi.softAPdisconnect(true); WiFi.mode(WIFI_OFF); }
-    joined = tried = false; helloWaiting = false; visitUntil = 0; if (rawQ) xQueueReset(rawQ);
+    joined = tried = false; helloWaiting = helloOld = parting = false; if (rawQ) xQueueReset(rawQ);
   }
 
   // ---- your own WiFi ----
@@ -425,13 +428,13 @@ class RealGear : public Gear {
 
   // ---- visits ----
   void startVisit() {
-    helloWaiting = false; WiFi.mode(WIFI_STA); WiFi.disconnect(); esp_wifi_set_channel(visit::CHANNEL, WIFI_SECOND_CHAN_NONE);
+    helloWaiting = helloOld = false; { visit::Hello h; app->portrait(h); meeting.begin(h, esp_random()); } WiFi.mode(WIFI_STA); WiFi.disconnect(); esp_wifi_set_channel(visit::CHANNEL, WIFI_SECOND_CHAN_NONE);
     if (esp_now_init() != ESP_OK) return;
     esp_now_register_recv_cb(onHello); esp_now_peer_info_t p = {}; memset(p.peer_addr, 0xFF, 6); p.channel = visit::CHANNEL; p.ifidx = WIFI_IF_STA; esp_now_add_peer(&p);
   }
   void hello(uint32_t now) {
     if (now - helloAt < 180) return;
-    helloAt = now; visit::Hello h; app->portrait(h); h.sawYou = helloWaiting; visit::seal(h);
+    helloAt = now; const visit::Hello& h = meeting.say();
     static const uint8_t ALL[6] = {255, 255, 255, 255, 255, 255}; esp_now_send(ALL, (const uint8_t*)&h, sizeof h);
   }
 

@@ -60,7 +60,7 @@
   function recall() {
     try {
       const kept = localStorage.getItem(KEY(which)); if (!kept) return false;
-      const bytes = Uint8Array.from(atob(kept), (c) => c.charCodeAt(0)); if (bytes.length !== m._saveSize()) return false;
+      const bytes = Uint8Array.from(atob(kept), (c) => c.charCodeAt(0)); if (bytes.length > m._saveSize()) return false;      // a shorter one is from an older version, and is brought up to date
       m.HEAPU8.set(bytes, m._saved()); return !!m._restore();
     } catch (e) { return false; }
   }

@@ -11,7 +11,7 @@
 #include "packet_core.h"
 
 namespace backup {
-constexpr size_t HEX_LEN = 2 * (sizeof(packet::Pet) + sizeof(kit::Kit)), LONGEST = HEX_LEN + 16;
+constexpr size_t HEX_LEN = 2 * (sizeof(packet::Pet) + sizeof(kit::Kit)), OLD_LEN = 2 * (sizeof(packet::PetV2) + sizeof(kit::Kit)), LONGEST = HEX_LEN + 16;
 inline void hex(std::string& o, const void* p, size_t n) { static const char D[] = "0123456789abcdef"; const uint8_t* b = (const uint8_t*)p; for (size_t i = 0; i < n; i++) { o += D[b[i] >> 4]; o += D[b[i] & 15]; } }
 inline std::string write(packet::Pet p, kit::Kit k) { p.sum = packet::checksum(p); k.sum = kit::checksum(k); std::string o = "load "; o.reserve(LONGEST); hex(o, &p, sizeof p); hex(o, &k, sizeof k); return o; }
 inline bool unhex(const char* s, void* p, size_t n) {
@@ -26,8 +26,9 @@ inline bool read(const char* s, packet::Pet& p, kit::Kit& k) {
   if (!strncmp(s, "load ", 5)) s += 5;
   while (blank(*s)) s++;
   size_t n = strlen(s); while (n && blank(s[n - 1])) n--;
-  if (n != HEX_LEN) return false;
-  packet::Pet a; kit::Kit b; if (!unhex(s, &a, sizeof a) || !unhex(s + 2 * sizeof a, &b, sizeof b) || !packet::valid(a) || !kit::valid(b)) return false;
+  if (n != HEX_LEN && n != OLD_LEN) return false;              // backups made by v0.3 still work
+  size_t m = n == OLD_LEN ? sizeof(packet::PetV2) : sizeof(packet::Pet); uint8_t raw[sizeof(packet::Pet)];
+  packet::Pet a; kit::Kit b; if (!unhex(s, raw, m) || !unhex(s + 2 * m, &b, sizeof b) || !packet::read(raw, m, a) || !kit::valid(b)) return false;
   if (!a.rng || !b.rng) return false;                          // the dice would stop rolling
   for (const kit::Past& q : b.past) if (q.grade && (q.grade < 'A' || q.grade > 'F')) return false;
   p = a; k = b; return true;

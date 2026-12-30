@@ -37,21 +37,40 @@ struct Pet {
   uint16_t weight, generation, mistakes, clock;           // clock = minute of the day
   uint32_t age;                                           // minutes lived
   uint16_t tHunger, tHappy, tPoop, tCall, tStarve, tSick, tDirty, tVisit, snacks, friends;
-  critter::Genes g, mate;                                 // its own genes, and those of the partner it had an egg with
-  uint8_t hasMate, favourite, hated, mateForm;            // favourite and hated are food numbers in world.h
+  uint8_t hasMate, favourite, hated, mateForm;            // hasMate: there is an egg in the nest. favourite and hated are food numbers in world.h
   uint16_t skill[SKILLS], tCourt, spare;
   uint32_t rng;
+  critter::Genes g, mate;                                 // its own genes, and those of the partner it had an egg with
+  uint8_t mateKind, parentA, parentB, spare2[9];          // what its parents were. 0 = not known
   uint32_t sum;                                           // checksum, always last
 };
 constexpr uint32_t MAGIC = 0x50455432;
 
-inline uint32_t checksum(const Pet& p) {
+template <class T> uint32_t checksum(const T& p) {
   const uint8_t* b = (const uint8_t*)&p; uint32_t h = 2166136261u;
-  for (size_t i = 0; i < offsetof(Pet, sum); i++) h = (h ^ b[i]) * 16777619u;
+  for (size_t i = 0; i < offsetof(T, sum); i++) h = (h ^ b[i]) * 16777619u;
   return h;
 }
 inline bool valid(const Pet& p) {
-  return p.magic == MAGIC && p.version == 2 && p.sum == checksum(p) && p.stage <= S_ADULT && p.form < critter::FORM_COUNT && p.hunger <= 4 && p.happy <= 4 && p.clock < 1440 && p.g.coat < critter::COATS && p.g.tail < critter::TAILS && p.g.cheek < critter::CHEEKS && p.g.brow < critter::BROWS && p.mate.coat < critter::COATS && p.mate.tail < critter::TAILS && p.mate.cheek < critter::CHEEKS && p.mate.brow < critter::BROWS;
+  return p.magic == MAGIC && p.version == 3 && p.sum == checksum(p) && p.stage <= S_ADULT && p.form < critter::FORM_COUNT && p.hunger <= 4 && p.happy <= 4 && p.clock < 1440 && critter::known(p.g) && critter::known(p.mate) && p.mateKind <= 1;
+}
+// The save of v0.3 and before. Such a pet carries on: only the layout changes.
+struct PetV2 {
+  uint32_t magic; uint8_t version, stage, form, hunger, happy, manners, poop, sick, doses, asleep, dark, relaxed, sound, paused, gone, fuss, latched, lightMissed;
+  uint16_t weight, generation, mistakes, clock; uint32_t age; uint16_t tHunger, tHappy, tPoop, tCall, tStarve, tSick, tDirty, tVisit, snacks, friends;
+  uint8_t g[4], mate[4], hasMate, favourite, hated, mateForm; uint16_t skill[SKILLS], tCourt, spare; uint32_t rng, sum;
+};
+static_assert(offsetof(PetV2, g) == offsetof(Pet, hasMate), "both begin the same");
+// Reads a save of either version. False leaves out alone.
+inline bool read(const void* data, size_t n, Pet& out) {
+  Pet p; memset(&p, 0, sizeof p);
+  if (n == sizeof p) { memcpy(&p, data, n); if (!valid(p)) return false; out = p; return true; }
+  PetV2 o; if (n != sizeof o) return false;
+  memcpy(&o, data, n); if (o.magic != MAGIC || o.version != 2 || o.sum != checksum(o)) return false;
+  memcpy(&p, &o, offsetof(PetV2, g)); p.version = 3; p.hasMate = o.hasMate; p.favourite = o.favourite; p.hated = o.hated; p.mateForm = o.mateForm;
+  memcpy(p.skill, o.skill, sizeof p.skill); p.tCourt = o.tCourt; p.rng = o.rng; memcpy(&p.g, o.g, 4); memcpy(&p.mate, o.mate, 4);
+  p.sum = checksum(p); if (!valid(p)) return false;
+  out = p; return true;
 }
 
 class Core {
@@ -61,18 +80,22 @@ class Core {
   void hatchNew(uint32_t seed, uint16_t clock) {
     Pet old = p; bool had = p.magic == MAGIC;
     memset(&p, 0, sizeof p);
-    p.magic = MAGIC; p.version = 2; p.form = critter::EGG; p.hunger = 1; p.happy = 1; p.weight = 5;
+    p.magic = MAGIC; p.version = 3; p.form = critter::EGG; p.hunger = 1; p.happy = 1; p.weight = 5;
     p.generation = had ? old.generation + 1 : 1; p.friends = had ? old.friends : 0;
     p.relaxed = had ? old.relaxed : 1; p.sound = had ? old.sound : 1;
     p.clock = clock % 1440; p.rng = seed ? seed : 1; p.tVisit = VISIT_GAP_MIN; p.tCourt = COURT_GAP_MIN;
-    p.g = had ? child(old.g, old.hasMate ? old.mate : old.g) : wild();
+    bool pair = had && old.hasMate, mixed = pair && old.mateKind == 1;
+    p.g = had ? child(old.g, pair && !mixed ? old.mate : old.g) : wild();
+    if (mixed) p.g.keep = critter::AERIALS;                             // a Packet Pet's young ones are Packet Pets, and yours are Pocket Pets: each has something of the other
+    if (had) { p.parentA = old.form; p.parentB = pair ? old.mateForm : 0; }
     p.favourite = rnd(8); p.hated = (p.favourite + 1 + rnd(7)) % 8;
   }
-  critter::Genes wild() { critter::Genes g; g.coat = rnd(critter::COATS - 1); g.tail = rnd(critter::TAILS); g.cheek = rnd(critter::CHEEKS); g.brow = rnd(critter::BROWS); return g; }
+  critter::Genes wild() { critter::Genes g{}; g.coat = rnd(critter::COATS - 1); g.tail = rnd(critter::TAILS); g.cheek = rnd(critter::CHEEKS); g.brow = rnd(critter::BROWS); return g; }
   // Each trait comes from one parent or the other; about one in twelve is a surprise, and one egg in fifty is starry.
   critter::Genes child(const critter::Genes& a, const critter::Genes& b) {
-    critter::Genes w = wild(), g; auto pick = [&](uint8_t x, uint8_t y, uint8_t z) { return rnd(12) == 0 ? z : rnd(2) ? x : y; };
+    critter::Genes w = wild(), g{}; auto pick = [&](uint8_t x, uint8_t y, uint8_t z) { return rnd(12) == 0 ? z : rnd(2) ? x : y; };
     g.coat = pick(a.coat, b.coat, w.coat); g.tail = pick(a.tail, b.tail, w.tail); g.cheek = pick(a.cheek, b.cheek, w.cheek); g.brow = pick(a.brow, b.brow, w.brow);
+    if (a.keep || b.keep) g.keep = rnd(2) ? a.keep : b.keep;
     if (rnd(50) == 0) g.coat = critter::COATS - 1;
     return g;
   }
@@ -80,7 +103,9 @@ class Core {
   bool elder() const { return p.stage == S_ADULT && days() >= life() - ELDER_DAYS; }
   int life() const { return p.form == critter::GRUMBLE ? 11 : p.form == critter::TUSKER ? 15 : p.form == critter::LOPPER ? 17 : p.form == critter::FERNLING ? 21 : 19; }
   bool canCourt() const { return canAct() && p.stage == S_ADULT && !elder() && !p.hasMate && p.tCourt >= COURT_GAP_MIN; }
-  void court(const critter::Genes& g, uint8_t form) { p.mate = g; p.hasMate = 1; p.mateForm = form; p.tCourt = 0; }
+  void court(const critter::Partner& m) { p.mate = m.g; p.hasMate = 1; p.mateKind = m.kind; p.mateForm = m.form; p.tCourt = 0; }
+  bool canLeave() const { return canAct() && p.hasMate; }               // with an egg in the nest you may wave it off before its time
+  bool leave() { if (!canLeave()) return false; p.gone = EXPLORER; return true; }
   uint32_t rnd(uint32_t n) { p.rng ^= p.rng << 13; p.rng ^= p.rng >> 17; p.rng ^= p.rng << 5; return p.rng % n; }
 
   int days() const { return p.age / 1440; }

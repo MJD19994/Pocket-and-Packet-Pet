@@ -154,6 +154,7 @@ void loop() {
   if (app.wantVisit) wifi.pause();                            // a visit needs the radio for itself
   visitLoop(now);
   if (app.up.state == update::STARTING) { save(); setGlow(FULL, now); draw(now); delay(1500); ESP.restart(); }
+  wifi.updater.loop(now);
   if (!radioOn && wifi.loop(now)) minuteAt = now + 60000 - wifi.seconds * 1000;
 
   if ((int32_t)(showUntil - now) < 0) showUntil = now;        // so that neither goes stale after weeks untouched

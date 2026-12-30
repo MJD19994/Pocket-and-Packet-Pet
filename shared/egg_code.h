@@ -12,6 +12,10 @@ namespace egg {
 constexpr int LETTERS = 6, ROWS = 4, COLS = 8;
 static const char ABC[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";        // no I, O, 0 or 1. 32 letters are 5 bits each, 30 in all
 
+// The first 5 bits: a grown Pocket Pet, the same one with antennas, or a grown Packet Pet.
+constexpr int KINDS = 2 * critter::ADULTS + critter::ORACLE - critter::SENTRY + 1;
+static_assert(KINDS <= 32, "a code has no room for more kinds of pets");
+
 // Mixed up both ways, so that pets which look alike get codes that do not.
 constexpr uint32_t MASK = (1u << 30) - 1, TIMES = 0x2545F491 & MASK;
 constexpr uint32_t inverse(uint32_t a) { uint32_t x = a; for (int i = 0; i < 5; i++) x *= 2 - a * x; return x & MASK; }
@@ -19,7 +23,7 @@ inline uint32_t check(uint32_t v) { v = (v ^ 0x5EED) * 2654435761u; return v >> 
 
 inline void write(const critter::Partner& p, char* out) {             // out needs LETTERS + 1
   const critter::Genes& g = p.g; uint32_t v = 0; auto put = [&](uint8_t x, int bits) { v = v << bits | (x & ((1u << bits) - 1)); };
-  put(p.kind, 1); put(p.kind ? p.form - critter::SENTRY : critter::adultIndex(p.form), 4); put(g.coat, 3); put(g.tail, 3); put(g.cheek, 2); put(g.brow, 2); put(g.ears, 2); put(g.horns, 2); put(g.wings, 2); put(g.hue, 3);
+  put(p.kind ? 2 * critter::ADULTS + p.form - critter::SENTRY : critter::adultIndex(p.form) + (g.keep == critter::AERIALS ? critter::ADULTS : 0), 5); put(g.coat, 3); put(g.tail, 3); put(g.cheek, 2); put(g.brow, 2); put(g.ears, 2); put(g.horns, 2); put(g.wings, 2); put(g.hue, 3);
   v |= check(v) << 24; v ^= v >> 15; v = v * TIMES & MASK; v ^= v >> 15;
   for (int i = 0; i < LETTERS; i++) out[i] = ABC[v >> (25 - 5 * i) & 31];
   out[LETTERS] = 0;
@@ -30,9 +34,10 @@ inline bool read(const char* s, critter::Partner& p) {
   v ^= v >> 15; v = v * inverse(TIMES) & MASK; v ^= v >> 15;
   if (v >> 24 != check(v & 0xFFFFFF)) return false;
   int at = 24; auto take = [&](int bits) { at -= bits; return (uint8_t)(v >> at & ((1u << bits) - 1)); };
-  p = critter::Partner(); p.kind = take(1); uint8_t f = take(4); critter::Genes& g = p.g; g.coat = take(3); g.tail = take(3); g.cheek = take(2); g.brow = take(2); g.ears = take(2); g.horns = take(2); g.wings = take(2); g.hue = take(3);
-  if (f >= (p.kind ? critter::ORACLE - critter::SENTRY + 1 : critter::ADULTS)) return false;
-  p.form = p.kind ? critter::SENTRY + f : critter::adult(f); return critter::known(g);
+  p = critter::Partner(); uint8_t f = take(5); critter::Genes& g = p.g; g.coat = take(3); g.tail = take(3); g.cheek = take(2); g.brow = take(2); g.ears = take(2); g.horns = take(2); g.wings = take(2); g.hue = take(3);
+  if (f >= KINDS) return false;
+  p.kind = f >= 2 * critter::ADULTS; if (!p.kind && f >= critter::ADULTS) g.keep = critter::AERIALS;
+  p.form = p.kind ? critter::SENTRY + f - 2 * critter::ADULTS : critter::adult(f % critter::ADULTS); return critter::known(g);
 }
 
 // Typing with three buttons: first the row, then the letter in it.

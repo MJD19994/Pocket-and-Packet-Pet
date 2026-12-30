@@ -8,6 +8,7 @@
 //  - The new version goes into the spare half of the flash. The running one stays.
 //  - It only counts when its length and SHA-256 match the note.
 //  - Until it has run for KEEP_AFTER_MS, any restart brings the old version back.
+//  - A new version that hangs is restarted after TRIAL_MS, which brings the old one back too.
 // ============================================================================
 #pragma once
 #include <Arduino.h>
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <memory>
 #include <esp_ota_ops.h>
+#include <esp_timer.h>
 #include <psa/crypto.h>
 #include "update.h"
 #include "version.h"
@@ -25,8 +27,19 @@
 #define UPDATE_SITE "https://mjd19994.github.io/Pocket-and-Packet-Pet/firmware/"
 #endif
 
+constexpr uint32_t TRIAL_MS = 120000;
+inline esp_timer_handle_t trialTimer = nullptr;
+inline bool onTrial() { esp_ota_img_states_t st; return esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY; }
+
 // Arduino would accept a new version the moment it starts. This hands that decision to keep() below.
-extern "C" bool verifyRollbackLater() { return true; }
+// It is called before setup(), so the timer also catches a version that hangs in there.
+extern "C" bool verifyRollbackLater() {
+  if (onTrial()) {
+    esp_timer_create_args_t a = {}; a.callback = [](void*) { esp_restart(); }; a.name = "trial";
+    if (esp_timer_create(&a, &trialTimer) == ESP_OK) esp_timer_start_once(trialTimer, TRIAL_MS * 1000ull);
+  }
+  return true;
+}
 
 class Updater {
  public:
@@ -37,19 +50,20 @@ class Updater {
   void begin(const char* id) {
     folder = id; const esp_partition_t* spare = esp_ota_get_next_update_partition(nullptr); s.can = spare && spare != esp_ota_get_running_partition();
     store.begin("update", false); if (store.isKey("bad")) strlcpy(bad, store.getString("bad", "").c_str(), sizeof bad);
-    if (!store.isKey("to")) return;
-    String to = store.getString("to", "");
-    if (to == PET_VERSION) s.state = update::UPDATED;
-    else { s.state = update::WENT_BACK; store.putString("bad", to); store.remove("to"); strlcpy(bad, to.c_str(), sizeof bad); }
-    Serial.printf("update: %s\n", s.state == update::UPDATED ? "this is the new version" : "the new version did not start, so this is the old one again");
+    if (store.isKey("to")) told(store.getString("to", ""));
+    if (!onTrial()) keep();
   }
   // Call it all the time. The new version has proved itself once it has run for a while.
-  void loop(uint32_t now) { if (!kept && now > KEEP_AFTER_MS) keep(); }
+  void loop(uint32_t now) { if (!kept && now > KEEP_AFTER_MS && now - keptAt > 5000) { keptAt = now; keep(); } }
+  // Tries again later when the board could not note it down.
   void keep() {
-    if (kept) return;
-    kept = true; esp_ota_img_states_t st;
-    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) Serial.printf("update: keeping it, %s\n", esp_ota_mark_app_valid_cancel_rollback() == ESP_OK ? "ok" : "FAILED");
+    if (onTrial()) {
+      if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) { Serial.println("update: could not keep the new version yet"); return; }
+      Serial.println("update: keeping the new version");
+    }
+    if (trialTimer) { esp_timer_stop(trialTimer); esp_timer_delete(trialTimer); trialTimer = nullptr; }
     if (store.isKey("to")) store.remove("to");
+    kept = true;
   }
 
   // WiFi has to be on already. Both work in the background: poll() says when they have finished, and s has the outcome.
@@ -58,16 +72,21 @@ class Updater {
   void cancel() { stopIt = true; }
   bool running() const { return task; }
   void finish() { cancel(); while (task) delay(10); poll(); }   // the longest wait is one network timeout
-  bool poll() { s.percent = done; if (task || !waiting) return false; waiting = false; s.state = result; return true; }
+  bool poll() { s.percent = done; if (task || !waiting) return false; waiting = false; if (result == update::READY) s.offer = found; s.state = result; return true; }
   bool worthTelling() const { return s.ready() && strcmp(s.offer.version, bad); }   // not again about one that did not start
 
  private:
-  const char* folder = ""; Preferences store; char bad[update::VERSION_ROOM] = ""; bool kept = false, waiting = false, wanted = false;
-  std::atomic<bool> task{false}, stopIt{false}; std::atomic<uint8_t> done{0}; update::State result = update::IDLE;
+  const char* folder = ""; Preferences store; char bad[update::VERSION_ROOM] = ""; bool waiting = false, wanted = false; uint32_t keptAt = 0;
+  std::atomic<bool> task{false}, stopIt{false}, kept{false}; std::atomic<uint8_t> done{0}; update::State result = update::IDLE; update::Offer found;   // the task writes found, and poll() hands it over
 
+  void told(const String& to) {
+    if (to == PET_VERSION) s.state = update::UPDATED;
+    else { s.state = update::WENT_BACK; store.putString("bad", to); store.remove("to"); strlcpy(bad, to.c_str(), sizeof bad); }
+    Serial.printf("update: %s\n", s.state == update::UPDATED ? "this is the new version" : "the new version did not start, so this is the old one again");
+  }
   void start(bool get) {
     if (task) return;
-    wanted = get; stopIt = false; done = 0; waiting = true; task = true; s.state = get ? update::LOADING : update::ASKING; if (get) keep();   // a version still on trial may not install another
+    wanted = get; stopIt = false; done = 0; waiting = true; task = true; s.state = get ? update::LOADING : update::ASKING;
     if (xTaskCreate([](void* me) { ((Updater*)me)->work(); vTaskDelete(nullptr); }, "update", 12288, this, 1, nullptr) != pdPASS) { result = update::CUT_OFF; task = false; }
   }
   void work() { update::State r = wanted ? fetch() : ask(); result = stopIt && r != update::STARTING ? update::IDLE : r; Serial.printf("update: finished with %d, %u bytes of memory free\n", (int)result, (unsigned)ESP.getFreeHeap()); task = false; }
@@ -83,9 +102,11 @@ class Updater {
     if (get(http, tls, String(UPDATE_SITE) + folder + "/latest.txt") != 200 || http.getSize() > 1000) return update::NO_ANSWER;
     String text = http.getString(); http.end(); if (!update::parse(text.c_str(), o)) return update::NO_ANSWER;
     if (!update::newer(o.version, PET_VERSION)) return update::NEWEST;
-    s.offer = o; return update::READY;
+    found = o; return update::READY;
   }
   update::State fetch() {
+    for (int i = 0; i < 1200 && !kept && !stopIt; i++) delay(50);      // a version still on trial may not install another
+    if (!kept) return update::CUT_OFF;
     const update::Offer o = s.offer; const esp_partition_t* spare = esp_ota_get_next_update_partition(nullptr); if (!spare || !o.size || o.size > spare->size) return update::DAMAGED;
     NetworkClientSecure tls; HTTPClient http;
     if (get(http, tls, String(UPDATE_SITE) + folder + "/firmware.bin?v=" + o.version) != 200) return update::CUT_OFF;       // the version is there so that no cache hands over the one before

@@ -46,7 +46,6 @@ class WifiTime {
 
   // True when it has just set the clock.
   bool loop(uint32_t now) {
-    updater.loop(now);
     if (app.wish != App::W_NONE && !on()) {
       App::NetWish w = app.wish; app.wish = App::W_NONE; since = now;
       if (w == App::W_FORGET) forget();
@@ -54,7 +53,7 @@ class WifiTime {
       if (w == App::W_TIME && app.netSaved) { if (app.lowBattery) finish(App::N_IDLE, now); else { purpose = w; join(); } }
       if (w == App::W_LOOK || w == App::W_INSTALL) { purpose = w; join(); }
     }
-    if (app.upStop && purpose != App::W_TIME) { updater.cancel(); if (!updater.running()) { updater.poll(); purpose = App::W_TIME; app.up.state = update::IDLE; stop(App::N_IDLE); } return false; }
+    if (app.upStop && purpose != App::W_TIME) { updater.cancel(); if (!updater.running()) { updater.poll(); purpose = App::W_TIME; app.up.state = updater.s.state == update::STARTING ? update::STARTING : update::IDLE; stop(App::N_IDLE); } return false; }
     switch (app.net) {
       case App::N_LOOKING:
         if (app.mode != App::NET) { stop(App::N_IDLE); break; }

@@ -24,7 +24,7 @@ export function savedPets(area) {
       i += Math.max(1, e.span);
     }
   }
-  for (const e of entries) if (e.key === "pet" && ["packetpet", "pocketpet"].includes(spaces.get(e.space))) pets.add(spaces.get(e.space));
+  for (const e of entries) if ((e.key === "pet" || e.key === "pet3") && ["packetpet", "pocketpet"].includes(spaces.get(e.space))) pets.add(spaces.get(e.space));
   return pets;
 }
 function text(b, at, most) { let s = ""; for (let i = 0; i < most && b[at + i]; i++) s += String.fromCharCode(b[at + i]); return s; }

@@ -28,6 +28,8 @@ assert.equal(savedPets(new Uint8Array(SAVE_SIZE).fill(0xff)).size, 0);
 assert.equal(savedPets(new Uint8Array(SAVE_SIZE)).size, 0);
 assert.equal(found(page([name("packetpet", 1), pet(1)])), "packetpet");
 assert.equal(found(page([name("packetpet", 1), pet(1), name("pocketpet", 2), pet(2)])), "packetpet,pocketpet");
+assert.equal(found(page([name("packetpet", 1), pet(1, { key: "pet3" }), name("pocketpet", 2), pet(2, { key: "pet3" })])), "packetpet,pocketpet", "v0.4 saves under a new name");
+assert.equal(found(page([name("pocketpet", 1), pet(1, { key: "world2" })])), "", "the rest of a save is not a pet");
 assert.equal(found(page([pet(1)]), page([name("pocketpet", 1)])), "pocketpet", "the name may sit on another page");
 assert.equal(found(page([name("packetpet", 1), pet(1, { deleted: true })])), "", "a deleted save is not a save");
 assert.equal(found(page([name("packetpet", 1), name("other", 2), pet(2)])), "", "another program's save is not a pet");

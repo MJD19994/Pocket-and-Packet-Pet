@@ -100,7 +100,7 @@ class RealGear : public Gear {
   lab::Report rep; int prog = 0; uint32_t first = 0, last = 0, me = 0, cursor = 0, stepAt = 0; int phase = 0, tries = 0;
   static constexpr int BATCH = 8; int fds[BATCH]; uint32_t fdIp[BATCH]; int fdServ[BATCH]; int hostI = 0, servI = 0; bool open = false;
   WiFiUDP* shouts = nullptr; uint32_t shoutAt = 0, swept = 0; int answers = 0; bool again = false;
-  WiFiServer* decoys[3] = {nullptr}; uint32_t helloAt = 0; bool parting = false;
+  WiFiServer* decoys[3] = {nullptr}; uint32_t helloAt = 0; bool parting = false; Job next = IDLE;
   // guard: router address, newcomers, clock.  tags and meter
   uint32_t gateAt = 0, sweepAt = 0, sweepIp = 0, placeAt = 0, scanAt = 0; int sweepTry = 0, fixed = 0; uint8_t gateOdd[6] = {0}, gateTold[6] = {0}; int gateSeen = 0; bool clockAsked = false, clockGood = false, ble = false, placing = false; uint32_t perSecond[14] = {0};
   String pushUrl; int zone = 0;
@@ -151,12 +151,14 @@ class RealGear : public Gear {
   bool daily() override { return look; }
   void daily(bool on) override { look = on; prefs.putBool("look", on); }
   bool updateNews() override { return updater.worthTelling(); }
-  Link link() override { return joined ? UP : (now_ == GUARD || now_ == LAB || now_ == WEB || now_ == UPDATE) ? (tried ? FAILED : JOINING) : DOWN; }
+  Link link() override { return joined ? UP : (parting && next == GUARD) ? JOINING : (now_ == GUARD || now_ == LAB || now_ == WEB || now_ == UPDATE) ? (tried ? FAILED : JOINING) : DOWN; }
 
   void job(Job j) override {
+    // Visit keeps talking for a moment so the other pet hears it too. Guard waits for that.
+    bool canWait = j == IDLE || j == GUARD;
+    if (parting && canWait) { next = j; return; }
     if (j == now_) return;
-    // Visit keeps talking for a moment so the other pet hears it too.
-    if (now_ == VISIT && j == IDLE && meeting.met()) { parting = true; now_ = IDLE; return; }
+    if (now_ == VISIT && canWait && meeting.met()) { parting = true; next = j; now_ = IDLE; return; }
     stopAll(); now_ = j;
     if (j == IDLE) return;
     if (j == SCOUT || j == METER) { fixed = 0; memset(perSecond, 0, sizeof perSecond); packets = 0; app->watch.restart(millis()); WiFi.mode(WIFI_STA); WiFi.disconnect(); ch = 1; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); listen(true, j == METER); }
@@ -174,7 +176,7 @@ class RealGear : public Gear {
     for (int i = 0; i < 24 && xQueueReceive(rawQ, &r, 0) == pdTRUE; i++) {
       if (app->watch.feed(r.d, r.len, r.rssi, r.ch, now) && now_ == SCOUT) { int k = -1; for (int j = 0; j < app->watch.count; j++) if (!memcmp(app->watch.nets[j].bssid, r.d + 16, 6)) k = j; if (k >= 0) app->newNetwork(app->watch.nets[k]); }
     }
-    if (parting) { hello(now); if (meeting.over(now)) { parting = false; if (now_ == IDLE) stopAll(); } }
+    if (parting) { hello(now); if (meeting.over(now)) { Job j = next; stopAll(); job(j); } }
     switch (now_) {
       case METER: if (now - hopAt > HOP_MS) { uint32_t n = packets * 1000 / (now - hopAt); perSecond[ch] = perSecond[ch] ? (perSecond[ch] * 2 + n) / 3 : n; } [[fallthrough]];
       case SCOUT: if (!fixed && now - hopAt > HOP_MS) { hopAt = now; ch = ch % 13 + 1; esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); packets = 0; } break;
@@ -221,7 +223,7 @@ class RealGear : public Gear {
     esp_wifi_set_promiscuous(on);
   }
   void stopAll() {
-    if (updater.running()) updater.finish();
+    updater.finish(); if (now_ == GUARD && !updater.s.ready() && updater.s.state != update::STARTING) updater.s.state = update::IDLE;      // a daily look that was cut off is no news
     closeAll(); for (auto& d : decoys) if (d) { d->end(); delete d; d = nullptr; }
     if (shouts) { shouts->stop(); delete shouts; shouts = nullptr; }
     if (named) { MDNS.end(); named = false; }
@@ -229,7 +231,7 @@ class RealGear : public Gear {
     gate_.close();
     if (ble) { BLE.getScan().stop(); BLE.getScan().resetCallbacks(); BLE.end(); ble = placing = false; xQueueReset(advQ); }
     if (WiFi.getMode() != WIFI_MODE_NULL) { listen(false); esp_now_deinit(); WiFi.disconnect(true); WiFi.softAPdisconnect(true); WiFi.mode(WIFI_OFF); }
-    joined = tried = false; helloWaiting = helloOld = parting = false; if (rawQ) xQueueReset(rawQ);
+    joined = tried = false; helloWaiting = helloOld = parting = false; next = IDLE; if (rawQ) xQueueReset(rawQ);
   }
 
   // ---- your own WiFi ----

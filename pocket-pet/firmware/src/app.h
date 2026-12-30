@@ -96,7 +96,7 @@ class App {
     if (mode != VISIT || !wantVisit) return;
     guest = h; wantVisit = false; cheered = core.visited(); home.met(cheered); gift = -1; family = byCode = false; lonely = courting && !h.court; hopeful = !courting && h.court;
     if (cheered && h.gift < world::FOOD_COUNT) { gift = h.gift; if (home.w.pantry[gift] < 99) home.w.pantry[gift]++; }
-    if (courting && h.court && core.canCourt()) pairUp(visit::partner(h));
+    if (offered && h.court) pairUp(visit::partner(h));
     mode = MET; t0 = now_; tune = T_WIN; dirty = true; play(M_MEET);
   }
   void showFamily() { go(FAMILY); }                                      // for the PC tests
@@ -108,8 +108,9 @@ class App {
     memset(&h, 0, sizeof h); critter::Grid g; critter::draw(g, form, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic);
     strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g); h.hat = k.hat; h.gift = 255;
   }
+  // What it offers here still counts when the two have met, even if bedtime came in between. Otherwise only the other pet would get its egg.
   void portrait(visit::Hello& h) {                                        // made once, at the start of a visit
-    picture(h, 0, core.p.form, home.look()); h.generation = core.p.generation; h.gift = giving; h.court = courting && core.canCourt();
+    picture(h, 0, core.p.form, home.look()); h.generation = core.p.generation; h.gift = giving; h.court = offered = courting && core.canCourt();
   }
   // Your pet's own egg code. Only a grown-up has one.
   bool hasCode() const { return core.alive() && core.p.stage == pet::S_ADULT; }
@@ -259,9 +260,8 @@ class App {
         break;
       case TYPING: {
         egg::Typing::Said t = typing.key(k.a, k.b, k.c); if (t == egg::Typing::MOVED) { tune = T_CLICK; noteUntil = 0; } if (t == egg::Typing::LEAVE) go(CODE); if (t != egg::Typing::FULL) break;
-        critter::Partner m; char mine[egg::LETTERS + 1]; code(mine);
+        critter::Partner m;                                              // a friend's pet may look just like this one, so its own code is fine too
         if (!egg::read(typing.s, m)) note("No egg has this code", false);
-        else if (!strcmp(mine, typing.s)) note("That is your own code", false);
         else if (!core.canCourt()) note(noEgg(), false);
         else { critter::Look l; l.g = m.g; picture(guest, m.kind, m.form, l); gift = -1; cheered = lonely = hopeful = false; byCode = true; pairUp(m); mode = MET; t0 = now; tune = T_WIN; dirty = true; }
         break;
@@ -414,7 +414,7 @@ class App {
   static constexpr int PLACE_COUNT = 11;
   static constexpr Place PLACE[PLACE_COUNT] = {{"Today's tasks", TODAY}, {"Garden", GARDEN}, {"Shop", SHOP}, {"Wardrobe", WARDROBE}, {"Rooms", DECOR}, {"Album", ALBUM}, {"Badges", BADGE_LIST}, {"Family tree", FAMILY}, {"Focus timer", FOCUS}, {"Alarm clock", ALARM}, {"Settings", SETTINGS}};
   static constexpr const char* GAME[world::GAME_COUNT] = {"Which way?", "Hop!", "Fruit catch", "Echo", "Stop the star", "Higher, lower"};
-  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; uint32_t oldAt = 0, momentAt = 0; uint8_t grewFrom = 0;
+  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false, offered = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; uint32_t oldAt = 0, momentAt = 0; uint8_t grewFrom = 0;
   uint8_t sel = 8, item = 0, round = 0, wins = 0, step = 0, dirSaid = 0, dirPet = 0, lastForm = 0, seed = 0, newsBadge = 0, giving = 255;
   int8_t gift = -1, eating = -1; uint8_t rows[32]; int won = 0;
   uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; uint32_t dateWas = 0; int sinceSave = 0, sinceNet = 0; uint32_t fixUntil = FIX_TIME_MS; char noteText[28] = "";

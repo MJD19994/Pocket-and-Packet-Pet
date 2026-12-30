@@ -86,7 +86,8 @@ class Core {
     p.relaxed = had ? old.relaxed : 1; p.sound = had ? old.sound : 1;
     p.clock = clock % 1440; p.rng = seed ? seed : 1; p.tVisit = VISIT_GAP_MIN; p.tCourt = COURT_GAP_MIN;
     bool pair = had && old.hasMate, mixed = pair && old.mateKind == 1;
-    p.g = had ? child(old.g, pair && !mixed ? old.mate : old.g) : wild();
+    critter::Genes m = pair ? old.mate : old.g; if (mixed) { m = old.g; m.coat = old.mate.coat; m.tail = old.mate.tail; }      // a Packet Pet has a coat and a tail to hand down, and nothing else
+    p.g = had ? child(old.g, m) : wild();
     if (mixed) p.g.keep = critter::AERIALS;                             // a Packet Pet's young ones are Packet Pets, and yours are Pocket Pets: each has something of the other
     if (had) { p.parentA = old.form; p.parentB = pair ? old.mateForm : 0; raised(p.parentA); raised(p.parentB); }
     p.favourite = rnd(8); p.hated = (p.favourite + 1 + rnd(7)) % 8;

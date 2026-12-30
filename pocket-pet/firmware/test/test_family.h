@@ -26,7 +26,7 @@
     // Egg codes: every pet can be written and read back, and a typing mistake is noticed.
     int slipped = 0, tried = 0; char s[8], w[8];
     for (int i = 0; i < 200000; i++) {
-      critter::Partner p, q; p.kind = rand() & 1; p.form = p.kind ? critter::SENTRY + rand() % 6 : critter::adult(rand() % critter::ADULTS); if (!p.kind) { p.g.ears = rand() % critter::EARS; p.g.horns = rand() % critter::HORNS; p.g.wings = rand() % critter::WINGS; p.g.hue = rand() % critter::HUES; } p.g.coat = rand() % critter::COATS; p.g.tail = rand() % critter::TAILS; p.g.cheek = rand() % critter::CHEEKS; p.g.brow = rand() % critter::BROWS;
+      critter::Partner p, q; p.kind = rand() & 1; p.form = p.kind ? critter::SENTRY + rand() % 6 : critter::adult(rand() % critter::ADULTS); if (!p.kind) { p.g.ears = rand() % critter::EARS; p.g.horns = rand() % critter::HORNS; p.g.wings = rand() % critter::WINGS; p.g.hue = rand() % critter::HUES; p.g.keep = rand() % critter::KEEPSAKES; } p.g.coat = rand() % critter::COATS; p.g.tail = rand() % critter::TAILS; p.g.cheek = rand() % critter::CHEEKS; p.g.brow = rand() % critter::BROWS;
       egg::write(p, s); CHECK(strlen(s) == 6 && egg::read(s, q) && q.kind == p.kind && q.form == p.form && !memcmp(&q.g, &p.g, sizeof p.g));
       strcpy(w, s); int at = rand() % 6; do w[at] = egg::ABC[rand() % 32]; while (w[at] == s[at]); tried++; if (egg::read(w, q)) { slipped++; CHECK(q.form < critter::FORM_COUNT); }
       strcpy(w, s); int k = rand() % 5; if (w[k] != w[k + 1]) { char c = w[k]; w[k] = w[k + 1]; w[k + 1] = c; tried++; slipped += egg::read(w, q); }
@@ -38,7 +38,7 @@
     auto visitMenu = [&](App& a) { a.mode = App::MAIN; a.sel = 7; a.update(B, t += 100); CHECK(a.mode == App::VISIT_MENU); a.update(A, t += 100); a.update(A, t += 100); a.update(B, t += 100); CHECK(a.mode == App::CODE); a.update(B, t += 100); };
     a = App(); a.begin(false, true, 8); a.core.p.stage = S_CHILD; a.core.p.form = critter::NUBBIN; visitMenu(a); CHECK(a.mode == App::CODE && !a.hasCode());                                        // too young
     Pet& p = a.core.p; p.stage = S_ADULT; p.form = critter::LOPPER; p.age = 6 * 1440; p.asleep = p.sick = 0; p.hunger = p.happy = 4; p.g.tail = 2; a.core.p.tCourt = 9999;
-    a.update(C, t += 100); visitMenu(a); CHECK(a.mode == App::TYPING); char mine[8]; a.code(mine); type(a, mine); CHECK(a.mode == App::TYPING && !p.hasMate);   // its own code
+    a.update(C, t += 100); visitMenu(a); CHECK(a.mode == App::TYPING); type(a, "AAAAAA"); CHECK(a.mode == App::TYPING && !p.hasMate);   // no pet has this code
     for (int i = 0; i < 6; i++) a.update(C, t += 100); CHECK(a.typing.n == 0); type(a, s); CHECK(a.mode == App::MET && a.family && p.hasMate && p.mateForm == critter::KITTLE && p.mate.coat == 4);
     CHECK(!a.core.canCourt());
     // Waved off by its owner: the egg hatches and knows both parents, and the family tree does too.
@@ -47,6 +47,15 @@
     a.update(B, t += 3000); a.update(B, t += 3000); CHECK(a.core.alive() && p.stage == S_EGG && p.generation == 2 && !p.hasMate);
     // One wants an egg, the other only says hello.
     f.courting = false; for (int side = 0; side < 2; side++) { a = App(); a.begin(false, true, 8); p.stage = S_ADULT; p.form = critter::TUSKER; p.age = 6 * 1440; p.tCourt = 9999; p.hunger = p.happy = 4; p.sick = p.asleep = 0; a.courting = side == 0; a.wantVisit = true; a.mode = App::VISIT; f.core.p.age = 6 * 1440; f.core.p.tCourt = 9999; f.core.p.hunger = f.core.p.happy = 4; f.core.p.asleep = f.core.p.sick = 0; f.courting = side == 1; visit::Hello h; f.portrait(h); CHECK(h.court == side); a.met(h); CHECK(!p.hasMate && a.lonely == (side == 0) && a.hopeful == (side == 1)); }
+    // A friend's pet that looks just the same has the same code, and it works.
+    { static App b; b = App(); b.begin(false, true, 8); Pet& q = b.core.p; q.stage = S_ADULT; q.form = critter::KITTLE; q.age = 6 * 1440; q.tCourt = 9999; q.hunger = q.happy = 4; q.sick = q.asleep = 0; char mine[8]; b.code(mine); visitMenu(b); type(b, mine); CHECK(b.mode == App::MET && q.hasMate && q.mateForm == critter::KITTLE); }
+    // Bedtime in the middle of a visit: both were promised an egg, so both get one. An offer from an earlier visit does not count.
+    { static App b[2]; visit::Hello h[2]; for (App& x : b) { x = App(); x.begin(false, true, 8); Pet& q = x.core.p; q.stage = S_ADULT; q.form = critter::KITTLE; q.age = 6 * 1440; q.tCourt = 9999; q.hunger = q.happy = 4; q.sick = q.asleep = 0; x.courting = x.wantVisit = true; x.mode = App::VISIT; }
+      for (int i = 0; i < 2; i++) { b[i].portrait(h[i]); CHECK(h[i].court); } b[0].core.p.asleep = 1; b[0].met(h[1]); b[1].met(h[0]); CHECK(b[0].core.p.hasMate && b[1].core.p.hasMate);
+      App& x = b[0]; x.core.p.hasMate = x.core.p.asleep = 0; x.core.p.tCourt = 9999; x.courting = false; x.wantVisit = true; x.mode = App::VISIT; x.portrait(h[0]); x.met(h[1]); CHECK(!x.core.p.hasMate && x.hopeful); }
+    // The coat and tail of a Packet Pet are handed down like any other. It has no ears or horns, and takes none away.
+    { int coat = 0, tail = 0, ears = 0; for (int i = 0; i < 2000; i++) { Core c; c.hatchNew(i + 1, 600); c.p.stage = S_ADULT; c.p.form = critter::LOPPER; c.p.g = {}; c.p.g.coat = 1; c.p.g.tail = 1; c.p.g.ears = 2; critter::Partner m; m.kind = 1; m.form = critter::SENTRY; m.g.coat = 4; m.g.tail = 3; c.court(m); c.leave(); c.hatchNew(i + 7, 600); coat += c.p.g.coat == 4; tail += c.p.g.tail == 3; ears += c.p.g.ears == 2; }
+      printf("from a Packet Pet: its coat %d%%, its tail %d%%, and the other one's ears %d%%\n", coat / 20, tail / 20, ears / 20); CHECK(coat > 800 && coat < 1200 && tail > 800 && tail < 1200 && ears > 1700); }
     // A Packet Pet gives an egg too. The child stays a Pocket Pet, and all of them have the antennas.
     for (int i = 0; i < 300; i++) { Core c; c.hatchNew(i + 1, 600); c.p.stage = S_ADULT; c.p.form = critter::LOPPER; critter::Partner m; m.kind = 1; m.form = critter::SENTRY; m.g.coat = 3; c.court(m); c.leave(); c.hatchNew(i + 7, 600); CHECK(c.p.g.keep == critter::AERIALS && c.p.g.coat < critter::COATS && c.p.g.tail < critter::TAILS); c.p.stage = S_ADULT; c.p.form = critter::KITTLE; m.kind = 0; m.form = critter::TUSKER; c.court(m); c.leave(); c.hatchNew(i, 600); CHECK(c.p.generation == 3); }
     // A pet from v0.3.0, saved by that version: same pet, same home.

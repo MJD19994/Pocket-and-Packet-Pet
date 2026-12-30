@@ -123,7 +123,7 @@ class App {
     if (mode != VISIT) return;
     guest = h; cheered = core.visited(); if (cheered) { locker.badge(kit::B_FRIEND); locker.earn(5); if (h.gift != 255) core.gifted(); }
     family = byCode = false; lonely = courting && !h.court; hopeful = !courting && h.court;
-    if (courting && h.court && core.canPair()) { core.pair(visit::partner(h)); family = true; }
+    if (offered && h.court) { core.pair(visit::partner(h)); family = true; }
     mode = MET; t0 = now_; tune = T_WIN; dirty = true;
   }
   void metOld() { if (mode == VISIT) oldAt = now_ ? now_ : 1; }          // that pet's firmware speaks another version
@@ -134,8 +134,8 @@ class App {
     strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g); h.hat = k.hat;
   }
   void code(char* out) const { critter::Partner me; me.kind = 1; me.form = core.p.form; me.g = core.p.g; egg::write(me, out); }     // only for an adult
-  void portrait(visit::Hello& h) const {                    // made once, at the start of a visit
-    picture(h, 1, core.p.form, look()); h.generation = core.p.generation; h.court = courting && core.canPair(); h.gift = core.p.age / 97 % 8;   // brings a Pocket Pet something to eat
+  void portrait(visit::Hello& h) {                          // made once, at the start of a visit
+    picture(h, 1, core.p.form, look()); h.generation = core.p.generation; h.court = offered = courting && core.canPair(); h.gift = core.p.age / 97 % 8;   // brings a Pocket Pet something to eat
   }
 
   void update(const Keys& k, uint32_t now) {
@@ -246,9 +246,8 @@ class App {
       case CODE: if (k.a || k.c) menu(VISIT_M); if (k.b) { if (core.canPair()) { typing = egg::Typing(); typed = ""; mode = TYPING; tune = T_CLICK; } else tune = T_NO; } break;
       case TYPING: {
         egg::Typing::Said t = typing.key(k.a, k.b, k.c); if (t == egg::Typing::MOVED) { tune = T_CLICK; typed = ""; } if (t == egg::Typing::LEAVE) mode = CODE; if (t != egg::Typing::FULL) break;
-        critter::Partner m; char mine[egg::LETTERS + 1]; code(mine);
+        critter::Partner m;                                 // a friend's pet may look just like this one, so its own code is fine too
         if (!egg::read(typing.s, m)) typed = "no pet has this code";
-        else if (!strcmp(mine, typing.s)) typed = "that is my own code";
         else if (!core.canPair()) typed = "not now";
         else { critter::Look l; l.g = m.g; picture(guest, m.kind, m.form, l); core.pair(m); cheered = lonely = hopeful = false; family = byCode = true; mode = MET; t0 = now; tune = T_WIN; dirty = true; break; }
         tune = T_NO; break;
@@ -305,7 +304,7 @@ class App {
   Gear* gear = nullptr; uint32_t now_ = 0, t0 = 0, saidAt = 0; int item = 0, row = 0, sinceSave = 0; uint8_t lastForm = 0, which = 0, newsBadge = 0; Mode from = HOME;
   uint32_t dailyAt = 0, guardAt = 0, guardDay = 0; int guardMin = 0;
   uint32_t cheerAt = 0, alertAt = 0; int redBefore = 0;
-  bool armed = false, paid = false, sure = false, cheered = false, courting = false, family = false, byCode = false, lonely = false, hopeful = false, stopping = false, weak = false; egg::Typing typing; const char* typed = ""; uint32_t oldAt = 0; char speech[64] = "", detail[48] = ""; uint8_t who[6] = {0}; visit::Hello guest{}; kit::Past was{};
+  bool armed = false, paid = false, sure = false, cheered = false, courting = false, offered = false, family = false, byCode = false, lonely = false, hopeful = false, stopping = false, weak = false; egg::Typing typing; const char* typed = ""; uint32_t oldAt = 0; char speech[64] = "", detail[48] = ""; uint8_t who[6] = {0}; visit::Hello guest{}; kit::Past was{};
   dojo::Question q{}; int picked = -1; uint32_t answeredAt = 0; int daily = -1, dailyRight = 0;                    // daily: -1 = practice, else question number
   uint8_t target[6] = {0}; bool seekTag = false, fresh = false; char seekName[34] = ""; int level = -100, best = -100;    // signal finder
   char pass[32] = ""; int want = 0, bits = 0, cursor = 0, solved = 0; uint32_t rightAt = 0; bool wrong = false;                         // passphrase, bit trainer

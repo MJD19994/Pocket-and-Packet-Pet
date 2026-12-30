@@ -69,7 +69,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 | **Screen** | 1.9" color | 1.3" black and white | 1.9" color |
 | **Parts cost** | about $22 | about $40 | about $22 |
 | **Firmware** | Runs on a real board. Still being tested | Compiles, not confirmed on a real board | Runs on a real board, including the WiFi setup. Still being tested |
-| **Case** | Same as Packet Pet | Not printed yet | Early version printed, this one not yet |
+| **Case** | Same as Packet Pet | Not printed yet | Printed, with the deeper back |
 
 > [!NOTE]
 > This is a beta. The pictures of the cases are 3D renders. Things will change, and an update may start your pet again from the beginning.
@@ -77,7 +77,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 ## Build your own
 
 1. **Pick a pet.** Its page has the parts list, wiring and assembly: [Pocket Pet](pocket-pet/README.md) or [Packet Pet](packet-pet/README.md).
-2. **Print the case.** The STL files are here: [case for Pocket Pet and Packet Pet](packet-pet/case), [egg for Pocket Pet Lite](pocket-pet/case-lite). The current versions have not been test-printed yet.
+2. **Print the case.** The STL files are here: [case for Pocket Pet and Packet Pet](packet-pet/case), [egg for Pocket Pet Lite](pocket-pet/case-lite). The Lite's egg has not been test-printed yet.
 3. **Install the firmware** from your browser with the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/), in Chrome or Edge on a computer. To build it yourself with VS Code and PlatformIO, follow the steps on each pet's page.
 
 > [!WARNING]

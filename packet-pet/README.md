@@ -9,7 +9,7 @@ your own network for risky open services, and trains you. What you do most decid
 
 **[Try it in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one. It runs the pet's own code, with made-up networks and alerts.
 
-It runs on a LilyGO T-Display-S3, a ready-made board with a color screen, in a printed case of 72 x 62.5 x 27.4 mm. It shows alerts, beeps, and can send
+It runs on a LilyGO T-Display-S3, a ready-made board with a color screen, in a printed case of 72 x 62.5 mm, 22.4 or 27.4 mm thick depending on the back. It shows alerts, beeps, and can send
 alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 board you already have, go to [Breadboard prototype](#breadboard-prototype-optional).
 
 <p align="center"><img src="docs/packet_pet_screens.gif" width="480" alt="Packet Pet's screens, one after another"></p>
@@ -27,7 +27,7 @@ alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 b
 - **Works on a real board:** the start screen, menu, WiFi setup, Checkup, the decoy port and new device alerts, and two Packet Pets visiting each other.
 - **Not confirmed on a real board yet:** the fake WiFi alert, the kick-off alert and all the others. They pass their tests on a PC.
 - **Breadboard version:** runs on a real board with a 2" screen. The 1.9" one has not been tried.
-- **Case:** an earlier version has been printed. This version, v0.3, has not been test-printed yet, and the pictures of it are renders.
+- **Case:** v0.3 has been printed with the deeper back, and closes with a 10 mm battery inside.
 
 The screens shown here are drawn by the real firmware code on a PC, with made-up data.
 
@@ -85,11 +85,11 @@ The pet looks worried while something needs fixing, and celebrates when you fix 
 | Part | Notes | Price |
 |---|---|---|
 | LilyGO T-Display-S3, **non-touch, without soldered pins** | The touch version and pre-soldered pins do not fit the case | from about $9 |
-| LiPo battery, 3.7 V, **with protection circuit**, 1.25 mm plug | At most 34 x 50 mm and 10 mm thick (size 103450). At least 600 mAh: the board charges at 580 mA | $7-10 |
+| LiPo battery, 3.7 V, **with protection circuit**, 1.25 mm plug | At most 34 x 50 mm. Up to 6 mm thick (603450) for the slim back, or 10 mm (103450) for the deeper back. At least 600 mAh: the board charges at 580 mA | $7-10 |
 | 3x tact switch 6 x 6 x 5 mm | | <$1 |
 | Piezo buzzer, TDK PS1240 type | 12.2 mm across, not the "active" kind | $1 |
 | SS12D00 slide switch, 220 ohm resistor | | <$1 |
-| 4x M2.5 x 6 and 4x M2.5 x 16 screws | Cut their own thread | $1 |
+| 4x M2 x 6 screws, plus 4x M2 x 12 (slim back) or 4x M2 x 16 (deeper back) | Go straight into the printed holes | $1 |
 
 About **$22** with the board at its lowest price. Prices are approximate, from December 2026.
 
@@ -109,14 +109,15 @@ meter. Many ready-made batteries are wired the other way round, and that destroy
 
 ## Case
 
-The files are in [`case`](case). Print one of each part. **This version, v0.3, has not been test-printed yet.** The color [Pocket Pet](../pocket-pet/README.md) uses the same case.
+The files are in [`case`](case). Print one of each part, but only one of the two backs. Both fit the same front. The color [Pocket Pet](../pocket-pet/README.md) uses the same case.
 
 **Before printing, measure your battery and slide switch.** Their sizes came from shop listings, so yours may differ.
 
 | Part | Print | Good to know |
 |---|---|---|
 | Head front | Face down | Has the button notches and the BOOT hole |
-| Head back | Back down | Takes a battery up to 10 mm thick, plus 1 mm of tape |
+| Head back, slim | Back down | For a battery up to 6 mm thick |
+| Head back, 10 mm battery | Back down | 5 mm deeper, for a battery up to 10 mm thick, plus 1 mm of tape |
 | Board clamp | Lip up | |
 | Button tray | Pockets up | |
 | Button A, B, C | Letter down | Two fins on each, so a button only fits its own hole, with the letter upright |
@@ -135,10 +136,10 @@ For a printer with one color, use the three files in [`One-color buttons`](case/
 **Assembly**
 
 1. Solder thin wires to pins 1, 2, 3, 10 and GND. Those pins sit along the top edge once the board is in the case.
-2. Drop the buttons into the front from inside, with their fins towards the screen. If one stays about 1 mm low, it is in the wrong hole. Put the tact switches in the tray and screw it down (2x M2.5 x 6).
-3. Slide the board's USB end into the right-hand opening, lay it flat and fit the clamp over the other end (2x M2.5 x 6).
+2. Drop the buttons into the front from inside, with their fins towards the screen. If one stays about 1 mm low, it is in the wrong hole. Put the tact switches in the tray and screw it down (2x M2 x 6).
+3. Slide the board's USB end into the right-hand opening, lay it flat and fit the clamp over the other end (2x M2 x 6).
 4. In the back, fit the slide switch, buzzer and battery. Put thin foam between the battery and the board.
-5. Plug in the battery, fold the wires in and close with 4x M2.5 x 16 from behind.
+5. Plug in the battery, fold the wires in and close from behind with 4x M2 x 12 (slim back) or 4x M2 x 16 (deeper back).
 
 # Flash it
 

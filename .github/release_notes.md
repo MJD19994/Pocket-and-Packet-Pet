@@ -12,6 +12,7 @@ Two pets can now have a family. This is still a beta: things will change, and mo
 - **Ears, horns and wings** that run in the family, and six body colors on the color version.
 - **Parents matter.** A young pet starts with a little of what its parents were good at.
 - **More life.** Every adult has a move of its own, and there are short scenes for meeting, hatching, growing up and leaving home. The Lite has simpler ones.
+- **Fixed:** Pocket Pet only gives you the walking task if a motion sensor is fitted.
 
 ## New in Packet Pet
 

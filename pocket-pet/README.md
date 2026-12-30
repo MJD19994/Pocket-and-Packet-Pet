@@ -4,6 +4,8 @@ A keychain virtual pet in the spirit of the 1990s originals, with a lot more to 
 ill, sleeps at night, and grows into one of twelve adults, four of which only a certain pair of parents can have, depending on how you treat it and what you do together. There are three
 buttons, and it needs no phone, account or WiFi.
 
+**New here? [The guide](GUIDE.md) explains every feature, with pictures.**
+
 ![Pocket Pet in a mint green case and Pocket Pet Lite in a lilac egg](docs/pocket_pet.jpg)
 
 *3D renders. The screens show real firmware graphics. Print the cases in any color you like.*

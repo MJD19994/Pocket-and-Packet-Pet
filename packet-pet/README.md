@@ -3,6 +3,8 @@
 A virtual pet for pen testers and home-lab people. It eats WiFi networks, stands guard over yours, spots trackers that follow you, checks
 your own network for risky open services, and trains you. What you do most decides what it grows into.
 
+**New here? [The guide](GUIDE.md) explains every feature, with pictures.**
+
 ![Packet Pet, a red case shaped like a small animal's head with a screen and three buttons](docs/packet_pet.jpg)
 
 *3D render of the case. The screen shows real firmware graphics with made-up data.*

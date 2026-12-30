@@ -35,7 +35,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 - Never dies. It goes off to see the world and leaves you an egg
 - Color, or a black and white **Lite** with a screen that is always on
 
-**[Read more and build it](pocket-pet/README.md)**
+**[See everything it can do](pocket-pet/GUIDE.md)** · **[Read more and build it](pocket-pet/README.md)**
 
 </td>
 <td valign="top">
@@ -49,7 +49,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 - Quizzes, a bit trainer and a firewall game
 - Only defends. No jamming, no password capture
 
-**[Read more and build it](packet-pet/README.md)**
+**[See everything it can do](packet-pet/GUIDE.md)** · **[Read more and build it](packet-pet/README.md)**
 
 </td>
 </tr>

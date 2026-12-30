@@ -95,7 +95,7 @@ The pioarduino IDE extension is an alternative, but do not install both. Flashin
 1. Download this repo with Git, or with **Code > Download ZIP** and unpack it. Keep all of it, because the firmware also uses the `shared` folder.
 2. Plug the bare board into the PC. No battery or buttons are needed yet.
 3. In VS Code, open the folder `pocket-pet/firmware`.
-4. In a PlatformIO terminal run `pio run -e tdisplay_s3 -t upload`. Expected ending: `[SUCCESS]`, with Flash at about 17%.
+4. In a PlatformIO terminal run `pio run -e tdisplay_s3 -t upload`. Expected ending: `[SUCCESS]`, with Flash at about 19%.
 5. If the board is not found, unplug it, hold its BOOT button while plugging it back in, and upload again.
 
 **Try it before soldering.** The board's own two buttons work too: tap **BOOT** for A, hold BOOT for C, and press the other one for B. Set the clock and date, then wait 3
@@ -105,6 +105,21 @@ minutes for the egg to hatch.
 - The screen lights up by itself when the pet calls or grows up, and for the alarm and focus timer.
 - The picture is upright with the USB socket on the right, as in the printed case. To turn it over, change `SCREEN_ROTATION` in `config.h` from 1 to 3. Brightness and times are there too.
 - To put Packet Pet back, run `pio run -e tdisplay_s3 -t upload` in `packet-pet/firmware`.
+
+## WiFi time (optional)
+
+Nothing on the board keeps time while it is switched off. If you like, the pet can set its own clock over your WiFi.
+It never asks for this: you turn it on yourself, and everything else works without it.
+
+1. On the pet, press **C** for Places, then open **Settings > WiFi time** and press **B**.
+2. On your phone, join the network that the pet shows, and open `192.168.4.1`.
+3. Pick your WiFi (2.4 GHz only), type its password, check the time zone and press **Save**.
+
+The pet then joins your WiFi for a few seconds each time you switch it on, and at 04:10 each night while it stays on.
+It asks a public time server for the time and turns WiFi off again. Daylight saving is handled.
+Away from home it carries on from where its clock stopped, and **B** on the home screen corrects it.
+
+Your WiFi password is saved encrypted on the pet. Use **Forget** to delete it before you give the pet away. Pocket Pet Lite does not have WiFi time.
 
 # Pocket Pet Lite (black and white)
 

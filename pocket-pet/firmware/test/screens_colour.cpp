@@ -31,6 +31,9 @@ int main(int, char** v) {
   w.seen8 = 0x35; place(5); shot("album"); key('a'); shot("album_unknown"); w.badges = 0x1057; place(6); shot("badges");
   w.tree[0] = {critter::FERNLING, 1, 2, 21}; w.tree[1] = {critter::KITTLE, 3, 0, 19}; w.tree[2] = {critter::TUSKER, 0, 1, 15}; w.tree[3] = {critter::LOPPER, 5, 3, 17}; p.hasMate = 1; p.mateForm = critter::SOOTLE; place(7); shot("family"); p.hasMate = 0;
   place(8); key('b'); shot("focus"); key('b'); place(9); shot("alarm"); place(10); shot("settings");
+  a.hasNet = true; key('a', 5); shot("settings_wifi"); key('b'); shot("wifi_off"); a.net = App::N_LOOKING; shot("wifi_looking"); a.net = App::N_PAGE; strcpy(a.pageName, "PocketPet-3F7A"); strcpy(a.pagePass, "k7mwq2xhtz"); shot("wifi_phone");
+  a.net = App::N_JOINING; a.netSaved = true; strcpy(a.netName, "Our home"); shot("wifi_joining"); a.net = App::N_SET; shot("wifi_set"); a.net = App::N_FAR; shot("wifi_far"); a.net = App::N_REFUSED; shot("wifi_refused"); a.net = App::N_SILENT; shot("wifi_silent"); a.net = App::N_IDLE; shot("wifi_on"); key('a'); shot("wifi_forget"); key('c'); key('c');
+  a.net = App::N_JOINING; home(); shot("wifi_at_power_up"); a.net = App::N_IDLE; a.hasNet = a.netSaved = false;
   menu(5); shot("stats"); key('a'); shot("stats_about"); key('a'); p.skill[0] = 34; p.skill[1] = 12; p.skill[3] = 6; shot("stats_hobby"); key('a'); shot("stats_day");
   home(); p.sick = 1; p.doses = 1; p.poop = 2; shot("ill", 3); p.sick = 0; p.poop = 0; p.asleep = 1; p.dark = 1; p.clock = 23 * 60 + 5; w.room = 5; shot("night", 3); p.asleep = p.dark = 0; p.clock = 700;
   p.tVisit = 99; p.tCourt = 9999; p.age = 6 * 1440; menu(7); shot("visit_menu"); key('a'); key('b'); wait(600); shot("courting");

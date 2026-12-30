@@ -1,15 +1,15 @@
-Pocket Pet no longer asks for the time each time you switch it on. This is still a beta: things will change, and some of it has not been tried on real hardware yet.
+Pocket Pet can now set its own clock over your WiFi, if you want it to. This is still a beta: things will change, and some of it has not been tried on real hardware yet.
 
 **[Try both pets in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one.
 
-## Changed in Pocket Pet and Pocket Pet Lite
+## New in Pocket Pet (color)
 
-- **It asks for the time and date only at first setup**, not after every power-off.
-- **The clock stops while the pet is switched off** and carries on from there, because nothing on the board keeps time without power. For 20 seconds after power-up, press B on the home screen to correct it. A pet with a clock chip fitted keeps the right time by itself.
-- **Moving the date forward starts a new day**, with new tasks. Before, that only happened if the pet was on at midnight.
-- **Restoring a backup keeps the current time** instead of going back to the backup's.
+- **WiFi time, optional.** Turn it on in **Settings > WiFi time**, with your phone. The pet then joins your WiFi for a few seconds when you switch it on, and at 04:10 each night while it stays on, gets the time from a public time server and turns WiFi off again. Daylight saving is handled.
+- **It never asks for WiFi.** Leave it off and nothing changes: the pet carries on from where its clock stopped, and **B** corrects it for 20 seconds after power-up.
+- **Your WiFi password is saved encrypted on the pet.** Use **Forget** to delete it before you give the pet away.
+- **Settings now explains both paces**, not just the classic one.
 
-Packet Pet has no changes in this version.
+Pocket Pet Lite does not have WiFi time. Lite and Packet Pet have no changes that you would notice in this version.
 
 ## What has been tried
 
@@ -17,7 +17,7 @@ Packet Pet has no changes in this version.
 |---|---|---|
 | **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | The fake WiFi alert, the kick-off alert and all the others |
 | **Packet Pet** (breadboard) | Runs with a 2" screen, built with `SCREEN_KIND` 2 | The 1.9" screen that the files below are for |
-| **Pocket Pet** (color, T-Display-S3) | Installs and runs, and starts without asking for the time again | Its features one by one. They pass their tests on a PC |
+| **Pocket Pet** (color, T-Display-S3) | Installs and runs, and starts without asking for the time again. WiFi time sets the clock | Its features one by one. They pass their tests on a PC |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
 Most of these checks were made on test versions shortly before this one. The v0.3 case has been printed. The Lite's egg case has not.

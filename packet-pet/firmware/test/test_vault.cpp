@@ -1,6 +1,6 @@
 // Checks how the WiFi password is locked, on a PC.
 // Needs Mbed TLS (Ubuntu: apt install libmbedtls-dev).
-// Build:  g++ -std=c++17 -O2 -I../src test_vault.cpp -lmbedcrypto -o v && ./v
+// Build:  g++ -std=c++17 -O2 -I../../../shared test_vault.cpp -lmbedcrypto -o v && ./v
 #include <cstdio>
 #include <cstdlib>
 #include <string>

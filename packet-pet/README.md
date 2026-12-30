@@ -75,8 +75,8 @@ The pet looks worried while something needs fixing, and celebrates when you fix 
 - Checkup only sees whether a service answers. It is not a vulnerability scan.
 - The Fix-it page is only up while its screen is open, and the PIN is new each time. It uses plain `http`, so someone who can already read your WiFi traffic could read it too. It never changes or blocks other devices.
 - **Phone alerts leave your house.** They go to the web address you enter, such as ntfy.sh, and anyone who knows that address can read them. They include network names. Off unless you set it.
-- Your WiFi password is saved **encrypted**, with a key made from numbers inside that one chip, so a copy of the flash alone does not reveal it. Someone who has the pet itself
-  and the know-how can still recover it, so use a guest or lab network. The network name and phone-alert address are not encrypted. The network must be WPA2 or better.
+- Your WiFi password is saved **encrypted**, with a key made from numbers inside that one chip, so a copy of the flash alone does not reveal it. Someone with the pet itself
+  and the know-how could recover it, so use **Settings > Forget my WiFi** to delete it before you give the pet away. The network name and phone-alert address are not encrypted. The network must be WPA2 or better.
 
 # Build it
 

@@ -5,7 +5,8 @@
 //  another board, does not give the password away.
 //  It does NOT stop someone who has the pet itself and knows what they are
 //  doing. They can read the same numbers from the chip, and this code is public.
-//  No Arduino code: test/test_vault.cpp checks it on a PC.
+//  Both pets use this one file. The label below is part of the key, so changing it loses saved passwords.
+//  No Arduino code: packet-pet/firmware/test/test_vault.cpp checks it on a PC.
 // ============================================================================
 #pragma once
 #include <psa/crypto.h>

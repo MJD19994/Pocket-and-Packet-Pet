@@ -68,7 +68,7 @@ static void nap(uint32_t ms) {
 }
 
 static void chargeMe() {                                      // battery nearly empty: say so, then sleep until it is charged
-  save(); wifi.updater.keep(); uint32_t since = millis(); if (glow == OFF) lcd.on();
+  save(); wifi.updater.loop(millis()); uint32_t since = millis(); if (glow == OFF) lcd.on();
   canvas.clear(rgb(0x241838)); canvas.centre(52, "Charge me", rgb(0xFFD84A), 4); canvas.centre(104, "I am safely saved", rgb(0xFFF4DC)); lcd.show(canvas); lcd.setBrightness(LIGHT_DIM);
   delay(5000); lcd.off();
   do nap(60000); while (batteryVolts() < BAT_LOW_V && !onUsb());

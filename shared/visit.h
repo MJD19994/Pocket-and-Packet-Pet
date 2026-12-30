@@ -36,12 +36,18 @@ inline uint16_t sumOf(const Hello& h) {
 }
 inline void seal(Hello& h) { memcpy(h.tag, "PPET", 4); h.version = VERSION; h.sum = sumOf(h); }
 
+// A creature of the right kind, and a grown one when it would like an egg.
+inline bool fits(const Hello& h) {
+  using namespace critter;
+  if (h.kind) return h.form >= PARCEL && h.form <= GLITCH && (!h.court || (h.form >= SENTRY && h.form <= ORACLE));
+  return (h.form < PARCEL || adultIndex(h.form) >= 0) && (!h.court || adultIndex(h.form) >= 0);
+}
 // Anyone can send radio packets, so nothing is trusted until it passes here.
 inline bool open(const uint8_t* data, int len, Hello& out) {
   if (len != (int)sizeof(Hello)) return false;
   memcpy(&out, data, sizeof(Hello));
   if (memcmp(out.tag, "PPET", 4) || out.version != VERSION || out.kind > 1 || out.sum != sumOf(out)) return false;
-  if (out.sure > 1 || out.court > 1 || (out.gift > 7 && out.gift != 255)) return false;
+  if (out.sure > 1 || out.court > 1 || (out.gift > 7 && out.gift != 255) || !fits(out)) return false;
   critter::Genes g; memcpy(&g, &out.g, sizeof g); g = critter::tame(g); memset(g.spare, 0, sizeof g.spare); memcpy(&out.g, &g, sizeof g);
   if (out.hat >= critter::HAT_COUNT) out.hat = 0;
   out.name[11] = 0;

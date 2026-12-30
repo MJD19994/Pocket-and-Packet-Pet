@@ -4,4 +4,4 @@
 Gear& theGear();
 void gearBegin(App* app);          // once, from setup()
 void gearLoop(uint32_t now);       // often, from loop()
-void gearKeep();                    // this version works, so an update that is on trial may stay
+void gearKeep();                    // before switching off: an update that has run long enough may stay

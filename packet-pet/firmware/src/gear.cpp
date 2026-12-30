@@ -147,7 +147,7 @@ class RealGear : public Gear {
   }
   const update::Status& update() override { return updater.s; }
   void updateGo(bool install) override { getIt = install; wish = true; updater.s.state = update::JOINING; if (!joined) join(); }
-  void updateStop() override { updater.cancel(); if (!updater.running()) { wish = false; updater.s.state = update::IDLE; } }
+  void updateStop() override { wish = false; updater.cancel(); if (!updater.running()) updater.s.state = update::IDLE; }
   bool daily() override { return look; }
   void daily(bool on) override { look = on; prefs.putBool("look", on); }
   bool updateNews() override { return updater.worthTelling(); }
@@ -506,4 +506,4 @@ static RealGear gear;
 Gear& theGear() { return gear; }
 void gearBegin(App* a) { gear.begin(a); }
 void gearLoop(uint32_t now) { gear.loop(now); }
-void gearKeep() { gear.updater.keep(); }
+void gearKeep() { gear.updater.loop(millis()); }

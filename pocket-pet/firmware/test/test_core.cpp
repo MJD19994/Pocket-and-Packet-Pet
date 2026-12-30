@@ -183,6 +183,10 @@ int main() {
   for (int i = 0; i < 200000; i++) { int n = rand() % 251; for (int j = 0; j < n; j++) buf[j] = rand(); CHECK(!visit::open(buf, n, out)); }
   for (unsigned i = 0; i < sizeof good * 8; i++) { memcpy(buf, &good, sizeof good); buf[i / 8] ^= 1 << (i % 8); CHECK(!visit::open(buf, sizeof good, out)); }
   CHECK(!visit::open((uint8_t*)&good, sizeof good - 1, out));
+  // A creature that does not exist, one of the wrong kind, or a young one that wants an egg.
+  int let = 0; for (int i = 0; i < 1024; i++) { visit::Hello h = good; h.form = i; h.kind = i >> 8 & 1; h.court = i >> 9; visit::seal(h); bool in = visit::open((uint8_t*)&h, sizeof h, out), packet = h.form >= critter::PARCEL && h.form <= critter::GLITCH; let += in;
+    CHECK(!in || (h.form < critter::FORM_COUNT && packet == (h.kind == 1) && (!h.court || (h.kind ? h.form >= critter::SENTRY && h.form < critter::GLITCH : critter::adultIndex(h.form) >= 0)))); }
+  CHECK(let == critter::FORM_COUNT + critter::ADULTS + 6);
   printf("%ld checks, %ld failed\n", checks, bad);
   return bad != 0;
 }

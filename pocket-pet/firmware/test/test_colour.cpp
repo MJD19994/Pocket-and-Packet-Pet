@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
         a.draw(safe.c, i); pictures++; CHECK(fenced()); CHECK(!memcmp(&p, &a.core.p, sizeof p)); CHECK(!memcmp(&w, &a.home.w, sizeof w)); CHECK(a.mode == m && a.tune == t);
       }
       if (rand() % 900 == 0) { int m = a.mode; a.leftAlone(); alone++; CHECK(!a.wantVisit); CHECK(a.mode == App::MAIN || a.mode == m); CHECK(!a.fast() || a.mode == App::RINGING); }
-      if (a.wantVisit && rand() % 200 == 0) { visit::Hello h; a.portrait(h); h.kind = rand() & 1; if (rand() & 1) for (uint8_t& b : h.pic) b = rand(); if (rand() & 1) strcpy(h.name, "Oracle"); visit::seal(h); visit::Hello o; CHECK(visit::open((uint8_t*)&h, sizeof h, o)); a.met(o); }
+      if (a.wantVisit && rand() % 200 == 0) { visit::Hello h; a.portrait(h); h.kind = rand() & 1; if (h.kind) h.form = critter::SENTRY + rand() % 6; if (rand() & 1) for (uint8_t& b : h.pic) b = rand(); if (rand() & 1) strcpy(h.name, "Oracle"); visit::seal(h); visit::Hello o; CHECK(visit::open((uint8_t*)&h, sizeof h, o)); a.met(o); }
       if (a.hasNet && a.mode == App::MAIN && a.core.alive() && rand() % 150 == 0) a.showUpdate();
       // WiFi time: stands in for wifi_time.h, with every ending it can have.
       if (a.wish == App::W_SETUP) { CHECK(a.hasNet && !a.netSaved); a.wish = App::W_NONE; a.net = App::N_LOOKING; strcpy(a.pageName, "PocketPet-AB12"); strcpy(a.pagePass, "abcdefghjk"); }

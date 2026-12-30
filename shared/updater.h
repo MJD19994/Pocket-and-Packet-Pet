@@ -80,7 +80,7 @@ class Updater {
   }
   update::State ask() {
     NetworkClientSecure tls; HTTPClient http; update::Offer o;
-    if (get(http, tls, String(UPDATE_SITE) + folder + "/latest.txt") != 200 || http.getSize() <= 0 || http.getSize() > 1000) return update::NO_ANSWER;
+    if (get(http, tls, String(UPDATE_SITE) + folder + "/latest.txt") != 200 || http.getSize() > 1000) return update::NO_ANSWER;
     String text = http.getString(); http.end(); if (!update::parse(text.c_str(), o)) return update::NO_ANSWER;
     if (!update::newer(o.version, PET_VERSION)) return update::NEWEST;
     s.offer = o; return update::READY;

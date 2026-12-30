@@ -16,6 +16,7 @@ class BothPorts : public Stream {
   int peek() override { return HWCDCSerial.available() > 0 ? HWCDCSerial.peek() : Serial0.peek(); }
   size_t write(uint8_t c) override { return write(&c, 1); }
   size_t write(const uint8_t* b, size_t n) override { if (HWCDCSerial.isPlugged()) HWCDCSerial.write(b, n); return Serial0.write(b, n); }
+  explicit operator bool() { return !HWCDCSerial.isPlugged() || HWCDCSerial; }      // is someone listening? The serial chip always is
   void flush() override { if (HWCDCSerial.isPlugged()) HWCDCSerial.flush(); Serial0.flush(); }
   using Print::write;
 };

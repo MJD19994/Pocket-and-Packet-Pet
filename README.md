@@ -12,7 +12,7 @@ Two little pets with the heart of a 1990s keychain toy and a lot more to do.<br>
 A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 </p>
 
-<p align="center"><b><a href="pocket-pet/README.md">Meet Pocket Pet</a> &nbsp;·&nbsp; <a href="packet-pet/README.md">Meet Packet Pet</a> &nbsp;·&nbsp; <a href="https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/">Try it in your browser</a> &nbsp;·&nbsp; <a href="#build-your-own">Build your own</a></b></p>
+<p align="center"><b><a href="pocket-pet/README.md">Meet Pocket Pet</a> &nbsp;·&nbsp; <a href="packet-pet/README.md">Meet Packet Pet</a> &nbsp;·&nbsp; <a href="https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/">Try it in your browser</a> &nbsp;·&nbsp; <a href="https://makerworld.com/en/models/3969149-pocket-pet-and-packet-pet-t-display-s3">Case on MakerWorld</a> &nbsp;·&nbsp; <a href="#build-your-own">Build your own</a></b></p>
 
 ---
 
@@ -72,12 +72,16 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 | **Case** | Same as Packet Pet | Not printed yet | Printed, with the deeper back |
 
 > [!NOTE]
-> This is a beta. The pictures of the cases are 3D renders. Things will change, and an update may start your pet again from the beginning.
+> This is a beta. The pictures of the cases are 3D renders, except the photo below. Things will change, and an update may start your pet again from the beginning.
 
 ## Build your own
 
+<p align="center"><img src="docs/both_pets_photo.jpg" alt="Packet Pet and Pocket Pet running in the red printed case" width="80%"></p>
+
+<p align="center"><sub>The printed case, running each pet. Two photos of one build, put together.</sub></p>
+
 1. **Pick a pet.** Its page has the parts list, wiring and assembly: [Pocket Pet](pocket-pet/README.md) or [Packet Pet](packet-pet/README.md).
-2. **Print the case.** The STL files are here: [case for Pocket Pet and Packet Pet](packet-pet/case), [egg for Pocket Pet Lite](pocket-pet/case-lite). The Lite's egg has not been test-printed yet.
+2. **Print the case.** The case for Pocket Pet and Packet Pet is on [MakerWorld](https://makerworld.com/en/models/3969149-pocket-pet-and-packet-pet-t-display-s3) and in [this repo](packet-pet/case). The [egg for Pocket Pet Lite](pocket-pet/case-lite) is only here, and has not been test-printed yet.
 3. **Install the firmware** from your browser with the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/), in Chrome or Edge on a computer. To build it yourself with VS Code and PlatformIO, follow the steps on each pet's page.
 
 > [!WARNING]

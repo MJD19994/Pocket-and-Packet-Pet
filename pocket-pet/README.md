@@ -69,7 +69,11 @@ It never dies. It goes off to see the world and leaves an egg. The **relaxed** p
 
 ## Parts and wiring
 
-The same parts, wires and case as the off-the-shelf Packet Pet, so follow [Build it](../packet-pet/README.md#build-it) in Packet Pet's README. In short:
+The same parts, wires and case as the off-the-shelf Packet Pet, so follow [Build it](../packet-pet/README.md#build-it) in Packet Pet's README. The case is also on [MakerWorld](https://makerworld.com/en/models/3969149-pocket-pet-and-packet-pet-t-display-s3).
+
+<p align="center"><img src="docs/photo_front.jpg" width="480" alt="Pocket Pet running in the red printed case"></p>
+
+The wiring in short:
 
 | From | To |
 |---|---|

@@ -27,7 +27,7 @@ alerts to your phone. **To try it on a breadboard first,** with an ESP32-S3 R8 b
 - **Works on a real board:** the start screen, menu, WiFi setup, Checkup, the decoy port and new device alerts, and two Packet Pets visiting each other.
 - **Not confirmed on a real board yet:** the fake WiFi alert, the kick-off alert and all the others. They pass their tests on a PC.
 - **Breadboard version:** runs on a real board with a 2" screen. The 1.9" one has not been tried.
-- **Case:** v0.3 has been printed with the deeper back, and closes with a 10 mm battery inside.
+- **Case:** v0.3 has been printed with the deeper back, and closes with a 10 mm battery inside. The BOOT hole works.
 
 The screens shown here are drawn by the real firmware code on a PC, with made-up data.
 
@@ -109,7 +109,11 @@ meter. Many ready-made batteries are wired the other way round, and that destroy
 
 ## Case
 
-The files are in [`case`](case). Print one of each part, but only one of the two backs. Both fit the same front. The color [Pocket Pet](../pocket-pet/README.md) uses the same case.
+The files are on [MakerWorld](https://makerworld.com/en/models/3969149-pocket-pet-and-packet-pet-t-display-s3) and in [`case`](case). Print one of each part, but only one of the two backs. Both fit the same front. The color [Pocket Pet](../pocket-pet/README.md) uses the same case.
+
+| Front | USB side | Switch side |
+|---|---|---|
+| ![Printed Packet Pet from the front](docs/photo_front.jpg) | ![The USB opening](docs/photo_usb_side.jpg) | ![The power switch](docs/photo_switch_side.jpg) |
 
 **Before printing, measure your battery and slide switch.** Their sizes came from shop listings, so yours may differ.
 
@@ -134,6 +138,8 @@ For a printer with one color, use the three files in [`One-color buttons`](case/
 **The small hole** to the lower right of the screen reaches the BOOT button with a paper clip. You only need it if the board is not found when you flash it.
 
 **Assembly**
+
+<p align="center"><img src="docs/photo_inside.jpg" width="560" alt="The open case, with the board in the front half and the battery in the back"></p>
 
 1. Solder thin wires to pins 1, 2, 3, 10 and GND. Those pins sit along the top edge once the board is in the case.
 2. Drop the buttons into the front from inside, with their fins towards the screen. If one stays about 1 mm low, it is in the wrong hole. Put the tact switches in the tray and screw it down (2x M2 x 6).

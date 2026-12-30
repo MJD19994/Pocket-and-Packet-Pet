@@ -27,7 +27,7 @@ Pocket Pet has no new features in this version.
 | **Pocket Pet** (color, T-Display-S3) | Installs and runs | Its features one by one. They pass their tests on a PC |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
-Most of these checks were made on test versions shortly before this one. The v0.3 case and the Lite's egg case have not been test-printed yet.
+Most of these checks were made on test versions shortly before this one. The v0.3 case has been printed. The Lite's egg case has not.
 
 ## Which file do I need?
 

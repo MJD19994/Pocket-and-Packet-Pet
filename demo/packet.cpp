@@ -108,6 +108,7 @@ struct WebGear : Gear {
     if (atHome()) ch = HOME_CHANNEL;
     if (j == LAB) { prog = 0; rep = lab::Report(); }                              // Guard may come back on while the report is still on screen
     if (j == SCOUT || j == METER) { app.watch.restart(now); ch = 1; hopAt = now; memset(perSecond, 0, sizeof perSecond); }
+    if (j == VISIT) { visit::Hello mine; app.portrait(mine); }                     // also notes whether a merge was offered
     if (j == TAGS) { tagAt = 0; followed = false; lookAround(); }
   }
   Link link() override { return joined ? UP : atHome() ? JOINING : DOWN; }
@@ -166,7 +167,7 @@ struct WebGear : Gear {
     if (doing == TAGS && now - tagAt > 900) { tagAt = now; hearTags(); }
     if (doing == VISIT && now - since > 3500) {
       visit::Hello h; memset(&h, 0, sizeof h); static const uint8_t WHO[] = {critter::FERNLING, critter::KITTLE, critter::TUSKER, critter::PIPWING}, WEARS[] = {critter::STRAW, critter::BOW, critter::PARTY, critter::FLOWER}; int i = dice() % 4;
-      critter::Grid g; critter::Look k; k.hat = WEARS[i]; critter::draw(g, WHO[i], critter::HAPPY, 0, k); critter::toPortrait(g, h.pic); strcpy(h.name, critter::name(WHO[i])); h.gift = 2; visit::seal(h);
+      critter::Grid g; critter::Look k; k.hat = WEARS[i]; critter::draw(g, WHO[i], critter::HAPPY, 0, k); critter::toPortrait(g, h.pic); strcpy(h.name, critter::name(WHO[i])); h.form = WHO[i]; h.court = 1; h.gift = 2; visit::seal(h);
       visit::Hello heard; if (visit::open((const uint8_t*)&h, sizeof h, heard)) app.met(heard);
       doing = IDLE;
     }
@@ -230,6 +231,7 @@ PAGE const char* screen() {
 }
 PAGE const char* placeName() { return PLACE_NAMES[place]; }
 PAGE const char* petName() { return critter::name(app.core.p.form); }
+PAGE int hasMate() { return app.core.p.hasMate; }     // for test.mjs
 PAGE int brightness() { return app.core.p.bright * 100 / 240; }
 // The same notes that main.cpp plays: pitch, length, pitch, length, 0
 PAGE const uint16_t* tune() {
@@ -317,12 +319,14 @@ PAGE void meetPet(int age) {
 
 // ---- remembering the pet in this browser ------------------------------------------
 struct Save { uint32_t size; packet::Pet pet; kit::Kit kit; kit::Devices devices; uint8_t wifi; };
+struct OldSave { uint32_t size; packet::PetV2 pet; kit::Kit kit; kit::Devices devices; uint8_t wifi; };        // kept by a browser that saw v0.3
 static Save box;
 PAGE Save* saved() { return &box; }
 PAGE int saveSize() { return sizeof box; }
 PAGE int wantsSaving() { bool d = app.dirty; app.dirty = false; return d; }
 PAGE void save() { memset(&box, 0, sizeof box); box.size = sizeof box; box.pet = app.core.p; box.pet.sum = packet::checksum(box.pet); box.kit = app.locker.k; box.kit.sum = kit::checksum(box.kit); box.devices = app.devices.v; box.devices.sum = kit::checksum(box.devices); box.wifi = gear.wifi; }
 PAGE int restore() {
+  if (box.size == sizeof(OldSave)) { OldSave o; memcpy(&o, &box, sizeof o); if (!packet::read(&o.pet, sizeof o.pet, box.pet)) return 0; box.kit = o.kit; box.devices = o.devices; box.wifi = o.wifi; box.size = sizeof box; }
   if (box.size != sizeof box || !packet::valid(box.pet) || !kit::valid(box.kit)) return 0;
   app.core.p = box.pet; app.locker.k = box.kit; if (kit::valid(box.devices)) app.devices.v = box.devices;
   gear.wifi = box.wifi; app.begin(&gear, true, 0, now); app.lastKey = now; return 1;

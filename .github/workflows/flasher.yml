@@ -17,7 +17,7 @@ jobs:
       - run: pip install platformio
       - run: node flasher/test.mjs
       - run: pio run -d packet-pet/firmware -e tdisplay_s3 -e breadboard_s3
-      - run: pio run -d pocket-pet/firmware -e tdisplay_s3 -e xiao_c3
+      - run: pio run -d pocket-pet/firmware -e tdisplay_s3 -e breadboard_s3 -e xiao_c3
       - run: python flasher/pack.py
       # The browser demo goes next to the flasher, in /demo/
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends emscripten

@@ -1,7 +1,7 @@
 # Builds the firmware files and puts them in a DRAFT release. A person looks it over and publishes it on GitHub.
 # Start it by pushing a version tag such as v0.2.0, or from the Actions tab with a version.
 # Edit .github/release_notes.md first: it becomes the release's text.
-# The web flasher has its own copy: change the version in flasher/builds.json and run the Web flasher workflow.
+# The version itself is in flasher/builds.json: the pets, the web flasher and this all use it. Run the Web flasher workflow after publishing.
 name: Draft release
 on:
   push:
@@ -29,6 +29,7 @@ jobs:
         id: check
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::$VERSION is not a version like v0.2.0-beta.1"; exit 1; }
+          inside=$(jq -r .version flasher/builds.json); [[ "$VERSION" == "$inside" ]] || { echo "::error::flasher/builds.json says $inside, so the pets would show that and not $VERSION. Change it there first."; exit 1; }
           # Publishing a draft creates its tag, which starts this again. The release is there already, so leave it alone.
           tags=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
           if grep -qxF "$VERSION" <<< "$tags"; then echo "::notice::$VERSION already has a release, so nothing was changed."; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
@@ -49,6 +50,7 @@ jobs:
           build packet-pet tdisplay_s3   t-display-s3
           build packet-pet breadboard_s3 breadboard-esp32-s3
           build pocket-pet tdisplay_s3   t-display-s3
+          build pocket-pet breadboard_s3 breadboard-esp32-s3
           build pocket-pet xiao_c3       lite-xiao-esp32c3
           ls -l files
       - name: Make the draft

@@ -18,6 +18,7 @@ class ColourApp : public App {
   // tick goes up twice a second and drives the pet's two-step dance. Clouds, waves and snow move with the clock in ms.
   void draw(Paint& c, uint32_t tick) {
     const pet::Pet& p = core.p; world::World& w = home.w; char s[48];
+    roll(); if (showing()) { drawMoment(c); return; }
     switch (mode) {
       case SET_CLOCK:
         back(c); c.centre(12, "What time is it?", CREAM); snprintf(s, 16, "%02d:%02d", p.clock / 60, p.clock % 60); c.card(62, 42, 196, 74, 14, PANEL); c.centre(56, s, SUN, 6);
@@ -70,8 +71,8 @@ class ColourApp : public App {
       }
       case DECOR: { int n = owned(w.rooms, world::ROOMS), r = rows[item % n]; room(c, r, tick); floorPet(c, 100, critter::IDLE, tick); pill(c, 6, "Rooms", CREAM); c.rect(0, 146, 320, 24, DARK, 22); snprintf(s, 40, "%s%s", world::ROOM[r].name, r == w.room ? " (now)" : ""); chip(c, 8, 150, 'A'); chip(c, 28, 150, 'B'); c.centre(151, s, CREAM); chip(c, 296, 150, 'C'); break; }
       case ALBUM: {
-        int f = critter::FIRST_ADULT + item; bool seen = w.seen8 >> item & 1; snprintf(s, 32, "Album %d/8", home.count(w.seen8)); title(c, s, 0xA0683C);
-        static const char* const HOW[8][2] = {{"Kind and", "prompt care"}, {"Everyday", "care"}, {"Fed up on", "treats"}, {"Left waiting", "a lot"}, {"Loves long", "walks"}, {"Loves the", "garden"}, {"Loves its", "friends"}, {"Plays in the", "evening"}};
+        int f = critter::adult(item); bool seen = w.seen >> item & 1; snprintf(s, 32, "Album %d/%d", home.count(w.seen), critter::ADULTS); title(c, s, 0xA0683C);
+        static const char* const HOW[critter::ADULTS][2] = {{"Kind and", "prompt care"}, {"Everyday", "care"}, {"Fed up on", "treats"}, {"Left waiting", "a lot"}, {"Loves long", "walks"}, {"Loves the", "garden"}, {"Loves its", "friends"}, {"Plays in the", "evening"}, {"Fernling", "and Sootle"}, {"Pipwing and", "Mossback"}, {"Kittle", "and Lopper"}, {"Tusker", "and Grumble"}};
         frameFor(c, f, seen); critter::Look k; if (seen) colour::creature(c, 17, 27, f, critter::IDLE, tick & 1, k, 3); else { const colour::Suit& u = colour::suit(f, critter::IDLE, 0, k); c.enlarge(17, 27, 40, 40, 3, [&](int i, int j) -> int { return u.p[j][i] != 0; }, [](int) { return rgb(0x1B1433); }); c.centre(76, "?", DIM, 4, 78); }
         c.centre(46, seen ? critter::name(f) : "Not met yet", SUN, 2, 230); c.centre(80, HOW[item][0], CREAM, 2, 230); c.centre(98, HOW[item][1], CREAM, 2, 230); foot(c, "next", nullptr, "back"); break;
       }
@@ -93,15 +94,15 @@ class ColourApp : public App {
         foot(c, "hour", "+ 5 min", item ? "back" : "on/off"); break;
       case FAMILY: drawFamily(c); break;
       case SETTINGS: {
-        int n = hasNet ? 6 : 5; title(c, "Settings", 0x7F879C); const char* v[6] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter", "WiFi time"}; const char* r[6] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off", netSaved ? "on" : "off"};
-        for (int i = 0; i < n; i++) line(c, i, n, v[i], r[i], 304);
-        c.right(312, 6, item == 2 ? p.relaxed ? "answer in 1 hour" : "answer in 20 min" : item == 4 ? "for a holiday" : item == 5 ? "optional" : "", CREAM); foot(c, "next", "ok", "back"); break;
+        int n = hasNet ? 7 : 5; title(c, "Settings", 0x7F879C); const char* v[7] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter", "WiFi time", "Update"}; const char* r[7] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off", netSaved ? "on" : "off", up.ready() ? "ready" : ""};
+        for (int i = 0; i < n; i++) line(c, i, n, v[i], r[i], n > 6 ? 298 : 304);
+        c.right(312, 6, item == 2 ? p.relaxed ? "answer in 1 hour" : "answer in 20 min" : item == 4 ? "for a holiday" : item == 5 ? "optional" : PET_VERSION, CREAM); foot(c, "next", "ok", "back"); break;
       }
       case SCENE: drawScene(c, tick); break;
-      case VISIT_MENU: title(c, "Visit", 0xE96A92); line(c, 0, 2, "Say hello", "", 180); line(c, 1, 2, "Egg for two", "", 180); c.centre(100, item ? "Two adults only" : "Hold two pets", DIM, 2, 96); c.centre(118, item ? "" : "close together", DIM, 2, 96); pet(c, 194, 24, critter::IDLE, tick, 3); foot(c, "next", "ok", "back"); break;
+      case VISIT_MENU: { static const char* const H[3][2] = {{"Hold two pets", "close together"}, {"Two grown-ups,", "close together"}, {"From a friend", "far away"}}; title(c, "Visit", 0xE96A92); line(c, 0, 3, "Say hello", "", 180); line(c, 1, 3, "Egg for two", "", 180); line(c, 2, 3, "Egg code", "", 180); for (int i = 0; i < 2; i++) c.centre(104 + i * 18, H[item % 3][i], DIM, 2, 96); } pet(c, 194, 24, critter::IDLE, tick, 3); foot(c, "next", "ok", "back"); break;
       case VISIT:
         back(c, 0x5A3A7E, 0x2A1C4C); for (int i = 0; i < 3; i++) { int a = (now_ / 12 + i * 40) % 120; ring(c, 160, 84, 50 + a, mix(rgb(0xFF9EB8), rgb(0x3E2A62), a * 32 / 120)); }
-        pet(c, 100, 24, critter::IDLE, tick, 3); pill(c, 4, courting ? "Courting..." : "Looking for a friend", CREAM); c.centre(151, courting ? "Pick this on both pets" : "Press Visit on both pets", CREAM); break;
+        pet(c, 100, 24, critter::IDLE, tick, 3); pill(c, 4, oldNear() ? "That pet needs an update" : courting ? "Courting..." : "Looking for a friend", oldNear() ? SUN : CREAM); c.centre(151, courting ? "Pick this on both pets" : "Press Visit on both pets", CREAM); break;
       case MET: drawMet(c, tick); break;
       case NEWS: {
         back(c, 0x5A3A9E, 0x2A1C5C); for (int i = 0; i < 12; i++) { float a = i * 0.5236f + now_ * 0.0004f; for (int r = 40; r < 200; r += 3) c.rect((int)(160 + r * cosf(a)), (int)(78 + r * sinf(a)), 4, 4, rgb(0xFFD84A), 6); }
@@ -109,11 +110,21 @@ class ColourApp : public App {
       }
       case RINGING: { room(c, w.room, tick); int hop = (now_ / 200 & 1) * 6; floorPet(c, 100, critter::HAPPY, now_ / 200, hop); snprintf(s, 16, "%02d:%02d", p.clock / 60, p.clock % 60); c.card(4, 4, 92, 32, 10, DARK, 24); c.text(7, 9, s, SUN, 3); art(c, 262, 20 + hop, colour::BELL, 9, 5); pill(c, 150, "Any button to stop", CREAM); break; }
       case NET: drawNet(c); break;
+      case UPDATE: drawUpdate(c, tick); break;
+      case WAVE_OFF: back(c, 0xFF9E7A, 0xFFE0A0); hills(c, 118, 0x6CA86A, 0x4C8C5C); nest(c, 44, 112, tick); pet(c, 200, 22, critter::HAPPY, tick, 3); c.card(8, 8, 196, 92, 12, DARK, 26); c.text(18, 14, "Wave it off?", SUN); c.text(18, 36, "It leaves now,", CREAM); c.text(18, 54, "its egg hatches", CREAM); c.text(18, 76, "No way back", rgb(0xFFB0A0)); c.rect(0, 146, 320, 24, DARK, 26); foot(c, nullptr, "goodbye", "stay"); break;
+      case CODE:
+        title(c, "Egg code", 0xE96A92); if (hasCode()) { code(s); c.card(12, 32, 176, 42, 12, SUN); c.centre(39, s, DARK, 4, 101); c.text(12, 82, "A friend types", CREAM); c.text(12, 100, "this for an egg", CREAM); snprintf(s, 40, "with %s", critter::name(p.form)); c.text(12, 118, s, CREAM); } else { c.text(12, 48, "It gets a code", CREAM); c.text(12, 68, "once it is", CREAM); c.text(12, 88, "grown up.", CREAM); }
+        pet(c, 194, 24, critter::IDLE, tick, 3); foot(c, nullptr, hasCode() ? "type a friend's" : nullptr, "back"); break;
+      case TYPING:
+        title(c, "Friend's code", 0xE96A92); for (int i = 0; i < egg::LETTERS; i++) { int x = 238 + i % 3 * 26, y = 40 + i / 3 * 34; c.card(x, y, 22, 28, 6, i == typing.n ? SUN : PANEL, i == typing.n ? 12 : 32); if (i < typing.n) { char t[2] = {typing.s[i], 0}; c.centre(y + 4, t, SUN, 3, x + 12); } }
+        nest(c, 256, 108, tick);
+        for (int r = 0; r < egg::ROWS; r++) { bool on = typing.n < egg::LETTERS && r == typing.row; if (on) c.card(6, 31 + r * 29, 222, 27, 9, typing.inRow ? PANEL : SUN); for (int i = 0; i < egg::COLS; i++) { char t[2] = {egg::ABC[r * egg::COLS + i], 0}; int x = 22 + i * 27; bool me = on && typing.inRow && i == typing.col; if (me) c.card(x - 13, 31 + r * 29, 26, 27, 9, SUN); c.centre(34 + r * 29, t, me || (on && !typing.inRow) ? DARK : CREAM, 3, x + 1); } }
+        foot(c, typing.inRow ? "letter" : "row", typing.n == egg::LETTERS ? "try again" : "pick", typing.inRow ? "rows" : typing.n ? "delete" : "back"); break;
       case LEFT_HOME: {
         bool good = p.gone == pet::EXPLORER; c.fade(0, 0, 320, 170, rgb(0xFF9E7A), rgb(0xFFE0A0)); c.disc(270, 118, 26, rgb(0xFFF4C0)); hills(c, 118, 0x6CA86A, 0x4C8C5C); c.card(12, 8, 214, 124, 10, rgb(0xFFF8E6)); c.frame(18, 14, 202, 112, rgb(0xE8C890));
         static const char* const A[5] = {"Off to see", "the world!", "Thank you", "for all of it.", ""}, *const B[5] = {"I have gone to", "find someone", "with more time.", "No hard", "feelings."};
         for (int i = 0; i < 5; i++) c.text(26, 20 + i * 17, good ? A[i] : B[i], rgb(0x5A3E50)); snprintf(s, 40, "%s, %d days", critter::name(p.form), core.days()); c.text(26, 108, s, rgb(0xC0506A), strlen(s) > 15 ? 1 : 2);
-        critter::Look k = home.look(); colour::creature(c, 236, 66, p.form, good ? critter::HAPPY : critter::SAD, tick, k, 2); c.rect(0, 146, 320, 24, DARK, 24); chip(c, 34, 150, 'B'); c.text(56, 151, p.hasMate ? "Look after their egg" : "Look after its egg", CREAM); break;
+        critter::Look k = home.look(); colour::creature(c, 236, 66, p.form, good ? critter::HAPPY : critter::SAD, tick, k, 2); c.rect(0, 146, 320, 24, DARK, 24); chip(c, 34, 150, 'B'); c.text(56, 151, p.hasMate ? "Their egg is hatching" : "Look after its egg", CREAM); break;
       }
     }
     if (noteUntil && (int32_t)(noteUntil - now_) > 0) { int n = Paint::width(noteText); c.card(160 - n / 2 - 14, 68, n + 28, 34, 10, CREAM); c.card(160 - n / 2 - 12, 70, n + 24, 30, 9, DARK); c.centre(78, noteText, SUN); }
@@ -152,6 +163,11 @@ class ColourApp : public App {
   }
   void bar(Paint& c, int x, int y, int w, int h, int v, int most, uint32_t hue) { c.card(x, y, w, h, h / 2, rgb(0x150E2A)); int n = v >= most ? w : w * v / most; if (n > 0) c.card(x, y, n < h ? h : n, h, h / 2, rgb(hue)); }
   void ring(Paint& c, int cx, int cy, int r, Rgb col) { for (int i = 0; i < 120; i++) { float a = i * 0.05236f; c.rect((int)(cx + r * cosf(a)), (int)(cy + r * sinf(a)), 2, 2, col); } }
+  // The egg waits here until its parent leaves home. x and y: the top left of a 40 x 40 egg.
+  void nest(Paint& c, int x, int y, uint32_t tick, int dark = 0) {
+    auto q = [&](uint32_t h) { return dark ? mix(rgb(h), rgb(0x101848), dark) : rgb(h); }; int f = tick % 12 == 5 ? 1 : tick % 12 == 7 ? 3 : 0; c.oval(x + 20, y + 39, 26, 5, DARK, 9);
+    c.oval(x + 20, y + 31, 23, 6, q(0x7C4C30)); colour::creature(c, x, y - 5, critter::EGG, critter::IDLE, f, critter::Look(), 1, dark); for (int i = 0; i < 4; i++) c.rect(x - 2 + i * 2, y + 30 + i * 2, 44 - i * 4, 2, q(i & 1 ? 0xA0683C : 0xC08850)); for (int i = 0; i < 8; i++) c.line(x - 1 + i * 5, y + 31 + i % 3 * 2, x + 4 + i * 5, y + 34 - i % 2 * 5, q(i & 1 ? 0xE8B878 : 0xD09A60), 2);
+  }
   void purse(Paint& c, int x, int y, Rgb ink) { char s[8]; snprintf(s, 8, "%d", home.w.coins); c.right(x, y, s, ink); art(c, x - Paint::width(s) - 19, y, colour::COIN, 7, 2); }
   void seedBag(Paint& c, int x, int y) { c.card(x - 16, y, 32, 26, 5, rgb(0xE8B878)); c.rect(x - 12, y + 3, 24, 3, rgb(0xA0683C)); c.disc(x, y + 15, 5, rgb(0x6CCB5F)); }
   void pet(Paint& c, int x, int y, critter::Mood m, int frame, int k, int dark = 0) { colour::creature(c, x, y, core.p.form, m, frame, home.look(), k, dark); }
@@ -236,11 +252,15 @@ class ColourApp : public App {
     static const int8_t WALK[16] = {0, 4, 8, 14, 20, 24, 24, 18, 10, 2, -6, -14, -20, -22, -16, -8};
     int dx = p.asleep || p.stage == pet::S_EGG || p.sick ? 0 : WALK[(tick / 2) & 15] * 3 / 2;
     for (int i = 2; i < p.poop; i++) art(c, i & 1 ? 78 : 206, 112, colour::POOP, 9, 3, dark);
-    floorPet(c, 100 + dx, p.paused ? critter::SLEEP : mood(), (tick % 14 == 13) ? 3 : tick % 3 == 2 ? 0 : tick & 1, 0, dark);
-    for (int i = 0; i < p.poop && i < 2; i++) art(c, i & 1 ? 46 : 238, 126, colour::POOP, 9, 3, dark);
+    if (int step = act(tick, now_ % 500 / 500.0f)) {
+      critter::Look l = home.look(); l.move = step; float t = (step - 1) / 15.0f, x, y; critter::stray(p.form, t, x, y); int px = 100 + dx + (int)(x * 3), up = (int)(-y * 3);
+      c.oval(px + 60, 149, 38 - (up > 0 ? up : 0), 5, DARK, 10); colour::creature(c, px, 34 - up, p.form, critter::moveMood(p.form, t), step >> 2 & 1, l, 3);
+    } else floorPet(c, 100 + dx, p.paused ? critter::SLEEP : mood(), (tick % 14 == 13) ? 3 : tick % 3 == 2 ? 0 : tick & 1, 0, dark);
+    if (p.hasMate) nest(c, 48, 118, tick, dark);
+    for (int i = 0; i < p.poop && i < 2; i++) art(c, i & 1 ? (p.hasMate ? 82 : 46) : 238, 126, colour::POOP, 9, 3, dark);
     if (p.asleep || p.paused) for (int i = 0; i < 3; i++) if ((int)(tick % 4) > i) c.text(204 + i * 15, 58 - i * 15, "Z", rgb(0xC8D8FF), 2 + (i > 0) * 2);
     if (p.sick && !p.asleep) { int b = (tick & 1) * 3; art(c, 212, 36 + b, colour::GERM, 9, 3); art(c, 66, 58 - b, colour::GERM, 9, 2); }
-    if (w.birthM == w.month && w.birthD == w.day && !p.asleep) food(c, 52, 106, 6, 3);
+    if (w.birthM == w.month && w.birthD == w.day && !p.asleep) food(c, p.hasMate ? 228 : 52, 106, 6, 3);
     for (int i = 0; i < 8; i++) {
       int x = i < 4 ? 3 : 279, y = 4 + (i & 3) * 41; bool on = i == sel; c.card(x, y, 38, 38, 9, on ? SUN : DARK, on ? 32 : 17); if (!on) c.card(x + 2, y + 2, 34, 34, 8, rgb(0xFFF4DC), dark ? 5 : 19);
       art(c, x + 3, y + 5, colour::TODO[i], 14, 2, on ? 0 : dark);
@@ -272,6 +292,16 @@ class ColourApp : public App {
     if (net == N_REFUSED) { t[0] = "Could not join."; t[1] = "Wrong password? Forget it"; t[2] = "and set it up again."; } if (net == N_SILENT) { t[0] = "It joined, but no time"; t[1] = "came. Does this WiFi"; t[2] = "have internet?"; }
     for (int i = 0; i < 3; i++) c.centre(72 + i * 22, t[i], net == N_SET && !i ? GREEN : CREAM);
     if (netBusy()) foot(c, nullptr, nullptr, "back"); else foot(c, "forget", "set now", "back");
+  }
+
+  void drawUpdate(Paint& c, uint32_t tick) {
+    title(c, "Update", 0x6CCB5F); c.right(312, 6, PET_VERSION, CREAM); update::Words t = update::words(up, PET_VERSION, netSaved, false); bool good = up.state == update::UPDATED || up.state == update::NEWEST || up.state == update::READY || up.state == update::STARTING;
+    int at = up.state == update::LOADING ? 16 + up.percent * 248 / 100 : 140; c.oval(at + 20, 141, 13, 3, DARK, 10);       // it carries the update along
+    pet(c, at, 102, up.state == update::WENT_BACK ? critter::SAD : good ? critter::HAPPY : critter::IDLE, tick, 1);
+    if (upStop) { c.centre(58, "Stopping...", CREAM); return; }
+    for (int i = 0; i < 3; i++) c.centre(36 + i * 22, t.line[i], i == 1 && up.state == update::READY ? SUN : !i && good ? GREEN : CREAM);
+    if (up.state == update::LOADING) { char s[8]; bar(c, 16, 84, 240, 12, up.percent, 100, 0x6CCB5F); snprintf(s, 8, "%d%%", up.percent); c.right(312, 82, s, SUN); }
+    foot(c, nullptr, t.button, up.state == update::STARTING ? nullptr : up.busy() ? "stop" : "back");
   }
 
   void drawStats(Paint& c, uint32_t tick) {
@@ -341,19 +371,71 @@ class ColourApp : public App {
     title(c, "Family", 0xE96A92); char s[40]; const pet::Pet& p = core.p; int n = 0; for (const world::Ancestor& a : home.w.tree) if (a.days) n++;
     if (!n) { c.centre(52, "The first of its line.", SUN); c.centre(82, "Those who leave home", CREAM); c.centre(100, "are remembered here.", CREAM); }
     for (int i = 0, k = 0; i < 6; i++) if (home.w.tree[i].days) {
-      const world::Ancestor& a = home.w.tree[i]; critter::Look l; l.g.coat = a.coat; l.g.tail = a.tail; snprintf(s, 16, "%dd", a.days); bool first = k == 0; int x = first ? 8 : 114 + (k - 1) % 3 * 67, y = first ? 30 : 30 + (k - 1) / 3 * 49;
-      c.card(x, y, first ? 100 : 63, first ? 95 : 46, 8, mix(rgb(colour::dyeOf(a.form).accent), rgb(0x3C2D62), 14)); colour::creature(c, first ? x + 10 : x + 1, first ? y : y + 3, a.form, critter::IDLE, 0, l, first ? 2 : 1); if (first) c.centre(y + 78, s, CREAM, 2, x + 50); else c.text(x + 40, y + 34, s, CREAM, 1); k++;
+      const world::Ancestor& a = home.w.tree[i]; critter::Look l, m; l.g = a.g; m.g = a.mate; bool two = a.hasMate && a.mateForm < critter::FORM_COUNT; snprintf(s, 16, "%dd", a.days); bool first = k == 0; int x = first ? 8 : 114 + (k - 1) % 3 * 67, y = first ? 30 : 30 + (k - 1) / 3 * 49;
+      c.card(x, y, first ? 100 : 63, first ? 95 : 46, 8, mix(rgb(colour::dyeOf(a.form).accent), rgb(0x3C2D62), 14)); int mx = first ? 58 : 26; if (two) colour::creature(c, x + mx, first ? y + 38 : y - 1, a.mateForm, critter::IDLE, 0, m, 1);
+      colour::creature(c, two ? x - (first ? 7 : 3) : first ? x + 10 : x + 11, first ? y : y - 1, a.form, critter::IDLE, 0, l, first ? 2 : 1); if (two) art(c, x + (first ? 70 : 28), first ? y + 18 : y + 1, colour::HEART, 7, first ? 2 : 1); if (first) c.centre(y + 78, s, CREAM, 2, x + 50); else c.centre(y + 37, s, CREAM, 1, x + 32); k++;
     }
-    if (p.hasMate) { snprintf(s, 40, "Partner: %s", critter::name(p.mateForm)); c.centre(130, s, rgb(0xFF9EB8)); }
-    foot(c, nullptr, nullptr, "back");
+    if (p.hasMate) { snprintf(s, 40, "An egg with %s", critter::name(p.mateForm)); c.centre(130, s, rgb(0xFF9EB8)); }
+    foot(c, nullptr, core.canLeave() ? "wave it off" : nullptr, "back");
   }
 
+  // The visitor as it really looks, facing your pet. One of a kind this firmware does not know is drawn from the picture it sent.
+  const colour::Suit& guestSuit(critter::Mood m, int frame) {
+    static colour::Suit f, g; const colour::Suit* q = &g; critter::Look l; memcpy(&l.g, &guest.g, sizeof l.g); l.hat = guest.hat;
+    if (guest.form > critter::EGG && guest.form < critter::FORM_COUNT && critter::known(l.g)) q = &colour::suit(guest.form, m, frame, l); else colour::visitor(g, guest.pic, guest.name);
+    for (int y = 0; y < critter::N; y++) for (int x = 0; x < critter::N; x++) f.p[y][x] = q->p[y][critter::N - 1 - x];
+    memcpy(f.c, q->c, sizeof f.c); return f;
+  }
+  // ---- moments (app.h says when) ----
+  // An egg standing on y, k times 36 x 46. crack: 0 whole, 1 and 2 cracks, 3 only the lower half is left.
+  void egg(Paint& c, int x, int y, float k, float tilt, int crack) {
+    Rgb a = rgb(0xFFF1D2), b = rgb(0xB070DE), ink = rgb(0x5A3A5A);
+    for (int j = (int)(-46 * k); j <= 0; j++) {
+      float v = (j / k + 22) / 24, q = 1 - v * v; int w = (int)(18 * k * (q > 0 ? sqrtf(q) : 0) * (j < -22 * k ? .94f : 1)), sx = (int)(x - tilt * j * .3f), e = 1 + (int)k; if (crack > 2 && j < -24 * k) continue;
+      c.rect(sx - w - e, y + j, 2 * (w + e) + 1, 1, ink); c.rect(sx - w, y + j, 2 * w + 1, 1, a); int s = (int)(6 * k); if (w > s) c.rect(sx + w - s, y + j, s + 1, 1, mix(a, b, 8));
+    }
+    auto spot = [&](float i, float j, float r) { c.disc(x + (int)(i * k - tilt * j * k * .3f), y + (int)(j * k), r * k, b); };
+    if (crack < 3) spot(-7, -31, 4.5f); spot(7, -17, 5); spot(-8, -10, 3.5f);
+    static const int8_t Z[7][2] = {{-17, -24}, {-10, -28}, {-5, -21}, {1, -28}, {6, -21}, {11, -27}, {17, -23}};
+    for (int i = 0; crack && i < (crack == 1 ? 3 : 6); i++) c.line(x + (int)(Z[i][0] * k), y + (int)(Z[i][1] * k), x + (int)(Z[i + 1][0] * k), y + (int)(Z[i + 1][1] * k), rgb(0x4A2C4A), 2);
+  }
+  void twigs(Paint& c, int x, int y, int r) {                          // the nest around it
+    int h = r / 5; for (int i = 0; i < 4; i++) c.oval(x, y + i * h / 3, r - i * 3, h, rgb(i & 1 ? 0xA0683C : 0xC08850));
+    for (int i = 0; i * 8 < 2 * r - 10; i++) c.line(x - r + 4 + i * 8, y + i % 3 * h / 3, x - r + 12 + i * 8, y + h / 2 - i % 2 * h * 3 / 4, rgb(0xE8B878), 2);
+  }
+  void drawMoment(Paint& c) {
+    using namespace critter; const pet::Pet& p = core.p; const float t = momentT(); const int f = (now_ - momentAt) / 120; char s[24]; const Look l = home.look();
+    if (moment == M_HATCH) {
+      room(c, home.w.room, f / 4); int crack = t < .35f ? 0 : t < .5f ? 1 : t < .65f ? 2 : 3;
+      if (crack < 3) { float w = t < .35f ? (f / 5 & 1 ? .12f : 0) : .25f; egg(c, 160, 152, 1.7f, w * sinf(now_ * .016f), crack); twigs(c, 160, 146, 56); return; }
+      float u = (t - .65f) / .35f, rise = u < .5f ? sinf(u * 3.1416f) : 1; for (int k = 0; k < 14; k++) { float an = k * .4488f, x = cosf(an), y = sinf(an); c.line(160 + (int)(46 * x), 96 + (int)(46 * y), 160 + (int)((60 + 40 * u) * x), 96 + (int)((60 + 40 * u) * y), rgb(k & 1 ? 0xFFD84A : 0xFFF8E0), 3); }
+      pet(c, 100, 14 - (int)(12 * rise) + (f & 1) * 3, u > .3f ? HAPPY : IDLE, f / 2, 3); egg(c, 160, 152, 1.7f, 0, 3); twigs(c, 160, 146, 56);
+      int sx = (int)(u * 60), fall = (int)(-20 * u + 50 * u * u); c.line(136 - sx, 100 + fall, 152 - sx, 92 + fall, rgb(0xFFF1D2), 9); c.line(170 + sx, 92 + fall, 184 + sx, 100 + fall, rgb(0xFFF1D2), 9);
+    } else if (moment == M_GROW) {
+      back(c, 0x5A3A9E, 0x2A1C5C); bool late = t > .62f, flicker = t > .25f && !late;
+      if (t > .2f) for (int k = 0; k < 16; k++) { float an = k * .3927f + t * 2, x = cosf(an), y = sinf(an); c.line(160 + (int)(54 * x), 84 + (int)(54 * y), 160 + (int)(190 * x), 84 + (int)(190 * y), rgb(k & 1 ? 0x7A55C8 : 0x6A48B4), 9); }
+      c.oval(160, 152, 50, 6, rgb(0x1C1044)); uint8_t form = late || (flicker && (f >> (t > .45f ? 0 : 1) & 1)) ? p.form : grewFrom;
+      if (flicker) { const colour::Suit& u = colour::suit(form, IDLE, 0, l); c.enlarge(100, 30, N, N, 3, [&](int i, int j) -> int { return u.p[j][i] != 0; }, [](int) { return (Rgb)0xFFFF; }); }
+      else colour::creature(c, 100, 30 - (late ? (f / 2 & 1) * 6 : 0), form, late ? HAPPY : IDLE, f / 2, l, 3);
+      if (late) { for (int k = 0; k < 24; k++) { static const uint32_t K[5] = {0xF2505A, 0xFFD84A, 0x5FB8FF, 0x6CCB5F, 0xB48CFF}; c.rect((k * 59 + 11) % 320, (k * 43 + f * 9) % 170, 4, 5, rgb(K[k % 5])); } snprintf(s, 24, "%s!", name(p.form)); c.centre(8, s, SUN, 3); }
+    } else if (moment == M_LEAVE) {
+      back(c, 0xFF9E7A, 0xFFE0A0); c.disc(262, 60, 22, rgb(0xFFF4C0)); hills(c, 118, 0x6CA86A, 0x4C8C5C); if (p.hasMate) { egg(c, 52, 156, 1, t > .8f ? .2f * sinf(now_ * .016f) : 0, 0); twigs(c, 52, 154, 34); }
+      int k = t < .3f ? 3 : t < .62f ? 2 : 1; float u = t < .3f ? 0 : (t - .3f) / .7f; int x = (int)(60 + u * 160), y = (int)(36 + u * 30 + (k == 1 ? 14 : 0)), hop = t < .3f ? 0 : (f / 2 & 1) * 3 * k / 2;
+      c.oval(x + 20 * k, y + 38 * k + 2, 11 * k, k + 1, rgb(0x3C7C4C)); colour::creature(c, x, y - hop, p.form, t < .3f || (t > .62f && t < .8f) ? HAPPY : IDLE, f / 2, l, k);
+      c.line(x + 31 * k, y + 30 * k - hop, x + 38 * k, y + 12 * k - hop, rgb(0x7C5438), k); c.disc(x + 38 * k, y + 12 * k - hop, 4.2f * k, rgb(0xF2505A)); c.rect(x + 37 * k, y + 11 * k - hop, k, k, 0xFFFF); c.rect(x + 39 * k, y + 14 * k - hop, k, k, 0xFFFF);
+      if (t > .62f) pill(c, 6, "Goodbye!", CREAM);
+    } else {
+      back(c, 0x8CD4FF, 0xFFE8C8); hills(c, 128, 0x8CCB8C, 0x6CB85C); bool in = t >= .45f, glad = t > .6f; int x = in ? 28 : -90 + (int)(118 * t / .45f), hop = !in ? (f & 1) * 6 : glad && t < .9f ? (f / 2 & 1) * 7 : 0, lean = in && t < .6f ? (int)(14 * sinf((t - .45f) * 20.9f)) : 0;
+      c.oval(x + 60 + lean, 140, 34, 5, rgb(0x4C9848)); c.oval(260 - x - lean, 140, 34, 5, rgb(0x4C9848));
+      pet(c, x + lean, 24 - hop, glad ? HAPPY : IDLE, in && !glad ? 0 : f / 2, 3); colour::paint(c, 200 - x - lean, 24 - (glad && t < .9f ? 7 - hop : hop), guestSuit(glad ? HAPPY : IDLE, in && !glad ? 0 : f / 2 + 1), 3);
+      if (t > .56f) for (int k = 0; k < (family ? 4 : 2); k++) { float u = (t - .56f) * 2 + k * .21f; u -= (int)u; art(c, 146 + (int)(26 * sinf(k * 2 + u * 4)), 70 - (int)(64 * u), colour::HEART, 7, k & 1 ? 3 : 4); }
+      if (family && t > .8f) { egg(c, 160, 156 - (t < .86f ? 6 : 0), 1, 0, 0); twigs(c, 160, 154, 34); }
+    }
+  }
   void drawMet(Paint& c, uint32_t tick) {
-    char s[40]; back(c, 0xFF9EB8, 0xFFD8B0); hills(c, 128, 0x8CCB8C, 0x6CB85C); int up = (tick & 1) ? 6 : 0; static colour::Suit g; colour::visitor(g, guest.pic, guest.name);
-    static colour::Suit f; for (int y = 0; y < critter::N; y++) for (int x = 0; x < critter::N; x++) f.p[y][x] = g.p[y][critter::N - 1 - x];     // it faces your pet
-    memcpy(f.c, g.c, sizeof f.c); c.oval(84, 126, 34, 5, DARK, 9); c.oval(236, 126, 34, 5, DARK, 9); pet(c, 24, 11, critter::HAPPY, tick, 3); colour::paint(c, 176, 5 + up, f, 3);
-    if (family) art(c, 146, 40 - up, colour::HEART, 7, 4); pill(c, 3, family ? "In love!" : "Hello!", SUN); c.rect(0, 130, 320, 40, DARK, 25); snprintf(s, 40, "%s came round", guest.name); c.centre(133, s, CREAM);
-    if (gift >= 0 && !(family && now_ / 2000 & 1)) { snprintf(s, 40, "Gift: %s", world::FOODS[gift].name); int n = Paint::width(s); food(c, 160 - n / 2 - 28, 146, gift, 2); c.centre(151, s, SUN); } else c.centre(151, family ? "An egg takes after both" : cheered ? "What a treat!" : "They just played", SUN);
+    char s[40]; back(c, 0xFF9EB8, 0xFFD8B0); hills(c, 128, 0x8CCB8C, 0x6CB85C); int up = (tick & 1) ? 6 : 0; c.oval(84, 126, 34, 5, DARK, 9); c.oval(236, 126, 34, 5, DARK, 9); pet(c, 24, 11, critter::HAPPY, tick, 3); colour::paint(c, 176, 5 + up, guestSuit(critter::HAPPY, 0), 3);
+    if (family) art(c, 146, 40 - up, colour::HEART, 7, 4); pill(c, 3, family ? "In love!" : "Hello!", SUN); c.rect(0, 130, 320, 40, DARK, 25); snprintf(s, 40, byCode ? "An egg with %s" : "%s came round", guest.name); c.centre(133, s, CREAM);
+    if (gift >= 0 && !((family || lonely || hopeful) && now_ / 2000 & 1)) { snprintf(s, 40, "Gift: %s", world::FOODS[gift].name); int n = Paint::width(s); food(c, 160 - n / 2 - 28, 146, gift, 2); c.centre(151, s, SUN); } else c.centre(151, metLine(), SUN);
   }
 
   void drawScene(Paint& c, uint32_t tick) {

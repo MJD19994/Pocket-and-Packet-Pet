@@ -1,8 +1,9 @@
 {
-  "version": "v0.3.0-beta.3",
+  "version": "v0.4.0-beta.1",
   "builds": [
     {
       "id": "packet-pet",
+      "wifi": true,
       "name": "Packet Pet",
       "color": "red",
       "picture": "packet_pet_screens.gif",
@@ -18,10 +19,11 @@
     },
     {
       "id": "pocket-pet",
+      "wifi": true,
       "name": "Pocket Pet",
       "color": "mint",
       "picture": "pocket_pet_screens.gif",
-      "for": "For everyone. Hatch it, feed it, spoil it, and see which of eight adults it becomes.",
+      "for": "For everyone. Hatch it, feed it, spoil it, and see which of twelve adults it becomes.",
       "board": "LilyGO T-Display-S3",
       "tested": true,
       "state": "Runs on a real board",
@@ -51,16 +53,29 @@
       "name": "Packet Pet, breadboard version",
       "color": "red",
       "extra": true,
-      "for": "For a bare ESP32-S3 R8 board with a separate SPI screen, wired as on Packet Pet's page.",
+      "for": "For a 1.9\" or 2\" ST7789 screen",
       "board": "ESP32-S3 board with R8 memory",
-      "tested": true,
-      "state": "Runs on a real board. Tried with a 2\" screen, which needs its own build",
       "chip": "ESP32-S3",
       "flashMB": 4,
       "needsPsram": true,
       "anyPort": true,
       "saves": "packetpet",
       "source": "packet-pet/firmware",
+      "env": "breadboard_s3"
+    },
+    {
+      "id": "pocket-pet-breadboard",
+      "name": "Pocket Pet, breadboard version",
+      "color": "mint",
+      "extra": true,
+      "for": "For a 1.9\" or 2\" ST7789 screen",
+      "board": "ESP32-S3 board with R8 memory",
+      "chip": "ESP32-S3",
+      "flashMB": 4,
+      "needsPsram": true,
+      "anyPort": true,
+      "saves": "pocketpet",
+      "source": "pocket-pet/firmware",
       "env": "breadboard_s3"
     }
   ]

@@ -1,4 +1,5 @@
 // app.cpp - all the drawing for Packet Pet
+#include "version.h"
 #include "app.h"
 
 static constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return (r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3; }
@@ -53,6 +54,11 @@ void App::petAs(LGFX_Sprite& g, int x, int y, int k, critter::Mood m, const crit
   for (int j = 0; j < 40; j++) for (int i = 0; i < 40; i++) if (c.p[j][i] == critter::INK) g.fillRect(x + i * k - 1, y + j * k - 1, k + 2, k + 2, LINE);
   grid(g, x, y, k, c, body, acc);
 }
+// The two that merged, side by side.
+void App::pair(LGFX_Sprite& g, int x, int y) {
+  const packet::Pet& p = core.p; critter::Look l; l.g = p.mate; Coat m = p.mateKind ? coat(p.mateForm) : Coat{0xE8E0D0, 0x9A8F7C};      // a Pocket Pet, in the colours of its screen
+  grid(g, x, y, 1, critter::cached(p.form, critter::HAPPY, 0, look()), rgb(coat(p.form).body), rgb(coat(p.form).accent)); grid(g, x + 60, y, 1, critter::cached(p.mateForm, critter::HAPPY, 0, l), rgb(m.body), rgb(m.accent)); put(g, "+", x + 50, y + 14, TEXT, MID, lgfx::top_center);
+}
 App::Status App::status(critter::Mood m) const {
   switch (m) {
     case critter::ANGRY: return {"Alert!", RED};
@@ -98,6 +104,9 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       critter::Mood m = acting(); pet(g, 24, 14 - hop(), 3, m);
       if (m == critter::SLEEP) for (int i = 0; i < 3; i++) { int t = (now / 60 + i * 20) % 60; put(g, "z", 122 + t / 3 + i * 3, 52 - t / 2, t < 45 ? DIM : LINE, i ? SMALL : MID); }
       if (guarding) lantern(g, 158, 78);
+      if (p.hasMate) {                                         // the parcel of two pets that merged. It opens after a fork
+        int up = now / 300 % 14 == 3 ? 2 : 0; g.fillEllipse(17, 148, 14, 3, PANEL); const critter::Grid& c = critter::cached(critter::PARCEL, critter::IDLE, 0); grid(g, -3, 111 - up, 1, c, rgb(coat(critter::PARCEL).body), rgb(coat(critter::PARCEL).accent));
+      }
       Status st = status(m); put(g, st.word, 172, 4, st.colour, MID, lgfx::top_right);
       if (guarding) { int sx = 172 - g.textWidth(st.word) - 14; uint16_t sc = gear->link() == Gear::UP ? BLUE : DIM; g.fillRect(sx, 5, 9, 6, sc); g.fillTriangle(sx, 11, sx + 8, 11, sx + 4, 15, sc); g.fillRect(sx + 4, 6, 1, 7, TEXT); g.fillRect(sx + 2, 8, 5, 1, TEXT); }
       put(g, critter::name(p.form), 8, 4, TEXT); snprintf(s, sizeof s, "Lv %d", core.level()); put(g, s, 172, 21, GREEN, SMALL, lgfx::top_right); snprintf(s, sizeof s, "%u bits", locker.k.bits); put(g, s, 8, 21, AMBER, SMALL); for (int i = 0; i < locker.k.forks && i < 5; i++) g.fillTriangle(9 + i * 9, 39, 16 + i * 9, 39, 12 + i * 9, 32, VIOLET);
@@ -107,7 +116,7 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       put(g, "fuel", 188, 6, DIM, SMALL); bar(g, 214, 6, 40, p.fuel, p.fuel < 15 ? RED : AMBER); put(g, "mood", 188, 16, DIM, SMALL); bar(g, 214, 16, 40, p.mood, p.mood < 15 ? RED : VIOLET);
       if (battery >= 0) { g.drawRoundRect(284, 6, 26, 12, 2, DIM); g.fillRect(310, 10, 2, 4, DIM); g.fillRect(286, 8, 22 * battery / 100, 8, battery < 15 ? RED : charging ? AMBER : GREEN); }
       char worry[40]; bool one = pick.waiting(); if (one) snprintf(worry, sizeof worry, "today: %s", lab::SERVICES[pick.v.serv].name);
-      const char* line = now - saidAt < 6000 && saidAt ? speech : p.glitched ? "f33d m3... pl34se" : p.fuel < 15 ? "a Scout walk feeds me" : p.mood < 15 ? "shall we do something?" : now - lastKey > 60000 ? "zzz" : jumpy() ? "after that alert" : guarding && gear->link() != Gear::UP ? "looking for our WiFi" : one ? (now / 4000 & 1 ? "see the Fix-it page" : worry) : "all quiet";
+      const char* line = now - saidAt < 6000 && saidAt ? speech : p.glitched ? "f33d m3... pl34se" : p.fuel < 15 ? "a Scout walk feeds me" : p.mood < 15 ? "shall we do something?" : now - lastKey > 60000 ? "zzz" : jumpy() ? "after that alert" : guarding && gear->link() != Gear::UP ? "looking for our WiFi" : gear->updateNews() && now / 5000 % 3 == 1 ? "new version: Me > Settings" : p.hasMate && now / 5000 % 3 == 0 ? "Me > Fork: our parcel" : one ? (now / 4000 & 1 ? "see the Fix-it page" : worry) : "all quiet";
       put(g, ">", 8, 152, GREEN); fit(g, line, 20, 152, 154, TEXT);
       put(g, "A next  B ok  C prev", 250, 156, DIM, SMALL, lgfx::top_center); break;
     }
@@ -196,14 +205,24 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       snprintf(s, sizeof s, "forks: %d", locker.k.forks); put(g, s, 312, 134, VIOLET, MID, lgfx::top_right); foot(g, "any button: back"); break;
     }
     case SETTINGS: {
-      head(g, "Settings", DIM); snprintf(s, sizeof s, "Brightness: %d%%", p.bright * 100 / 240); char b[24]; strcpy(b, s);
-      const char* L[5] = {gear->hasWifi() ? "Change my WiFi" : "Set up my WiFi", sure && row == 1 ? "Press B again to forget it" : "Forget my WiFi", p.sound ? "Sound: on" : "Sound: off", b, sure && row == 4 ? "Press B again: new parcel" : "Start over"};
-      for (int i = 0; i < 5; i++) { int y = 30 + i * 24; if (i == row) g.fillRoundRect(10, y - 2, 300, 21, 5, PANEL); put(g, L[i], 22, y, i == row ? GREEN : TEXT); }
+      head(g, "Settings", DIM); put(g, PET_VERSION, 312, 6, DIM, MID, lgfx::top_right); snprintf(s, sizeof s, "Brightness: %d%%", p.bright * 100 / 240); char b[24]; strcpy(b, s);
+      const char* L[6] = {gear->hasWifi() ? "Change my WiFi" : "Set up my WiFi", sure && row == 1 ? "Press B again to forget it" : "Forget my WiFi", p.sound ? "Sound: on" : "Sound: off", b, gear->update().ready() ? "Update: one is ready" : "Update", sure && row == 5 ? "Press B again: new parcel" : "Start over"};
+      for (int i = 0; i < 6; i++) { int y = 28 + i * 21; if (i == row) g.fillRoundRect(10, y - 2, 300, 20, 5, PANEL); put(g, L[i], 22, y, i == row ? GREEN : TEXT); }
       foot(g, "A next   B change   C back"); break;
     }
     case PORTAL:
       head(g, "Set up your WiFi", GREEN); put(g, "On your phone, join this network:", 14, 32, DIM); put(g, gear->portalName(), 14, 50, TEXT, BIG); put(g, "Password", 14, 82, DIM); put(g, gear->portalPass(), 96, 78, AMBER, BIG);
       put(g, "Then open http://192.168.4.1", 14, 110, TEXT); put(g, "2.4 GHz only. Phone alerts and clock are set there too.", 14, 134, DIM, SMALL); foot(g, "C cancel"); break;
+    case UPDATE: {
+      update::Status u = gear->update(); if (weak && !u.busy()) u.state = update::LOW_BATTERY;
+      update::Words t = update::words(u, PET_VERSION, gear->hasWifi(), gear->daily()); bool good = u.state == update::UPDATED || u.state == update::NEWEST || u.state == update::READY || u.state == update::STARTING;
+      head(g, "Update", GREEN); put(g, PET_VERSION, 312, 3, DIM, MID, lgfx::top_right); pet(g, 8, 36, 2, u.state == update::WENT_BACK ? critter::SAD : good ? critter::HAPPY : critter::IDLE);
+      if (stopping) { put(g, "Stopping...", 204, 72, TEXT, MID, lgfx::top_center); break; }
+      for (int i = 0; i < 3; i++) put(g, t.line[i], 204, 38 + i * 22, i == 1 && u.ready() ? AMBER : !i && good ? GREEN : TEXT, MID, lgfx::top_center);
+      if (u.state == update::LOADING) { bar(g, 104, 90, 200, u.percent, GREEN); snprintf(s, sizeof s, "%d%%", u.percent); put(g, s, 204, 104, AMBER, MID, lgfx::top_center); }
+      if (u.can && gear->hasWifi() && !u.busy()) put(g, gear->daily() ? "A daily look on Guard: yes" : "A daily look on Guard: no", 204, 124, DIM, SMALL, lgfx::top_center);
+      snprintf(s, sizeof s, t.button ? "B %s   C back" : u.state == update::STARTING ? "" : u.busy() ? "C stop" : "C back", t.button); foot(g, s); break;
+    }
     case WEB: {
       Gear::Link l = gear->link(); const findings::Gate& w = gear->gate(); head(g, "Fix-it page", GREEN); fit(g, watch.home, 180, 3, 134, DIM);
       if (l != Gear::UP) { pet(g, 120, 34, 2, l == Gear::FAILED ? critter::SAD : critter::IDLE); put(g, l == Gear::FAILED ? "Could not join your WiFi. Trying again." : "Joining your WiFi...", W / 2, 132, l == Gear::FAILED ? AMBER : DIM, MID, lgfx::top_center); foot(g, "C back"); break; }
@@ -214,14 +233,14 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       put(g, "The page closes when you leave this screen.", 14, 142, DIM, SMALL); foot(g, "C close it"); break;
     }
     case VISIT:
-      head(g, "Visiting", RED); pet(g, 120, 40, 2, critter::IDLE);
+      head(g, courting ? "Merging" : "Visiting", RED); pet(g, 120, 40, 2, critter::IDLE);
       for (int i = 0; i < 3; i++) if ((int)(now / 300 % 4) > i) { g.drawArc(160, 82, 52 + i * 14, 50 + i * 14, 330, 30, GREEN); g.drawArc(160, 82, 52 + i * 14, 50 + i * 14, 150, 210, GREEN); }
-      put(g, "Open Visit on the other pet too", W / 2, 140, DIM, MID, lgfx::top_center); foot(g, "C stop"); break;
+      put(g, oldNear() ? "That pet needs an update first" : courting ? "Pick this on the other pet too" : "Open Visit on the other pet too", W / 2, 140, oldNear() ? AMBER : DIM, MID, lgfx::top_center); foot(g, "C stop"); break;
     case MET: {
-      head(g, "A visitor!", RED); pet(g, 24, 26, 3, critter::HAPPY); int hop = now / 300 & 1 ? 4 : 0;
+      head(g, byCode ? "From a friend" : "A visitor!", family ? GREEN : RED); pet(g, 24, 26, 3, critter::HAPPY); int hop = now / 300 & 1 ? 4 : 0;
       g.fillRoundRect(172, 28, 126, 112, 10, rgb(204, 208, 200));
       for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) if (critter::portraitBit(guest.pic, 39 - x, y)) g.fillRect(185 + x * 5 / 2, 32 + hop + y * 5 / 2, 3, 3, rgb(38, 40, 44));
-      snprintf(s, sizeof s, "%s came round%s", guest.name, !cheered ? " again" : guest.gift != 255 ? " with a gift" : ""); put(g, s, W / 2, 144, TEXT, MID, lgfx::top_center); break;
+      if (family || lonely || hopeful) snprintf(s, sizeof s, "%s: %s", guest.name, metLine()); else snprintf(s, sizeof s, "%s came round%s", guest.name, !cheered ? " again" : guest.gift != 255 ? " with a gift" : ""); put(g, s, W / 2, 144, family ? GREEN : TEXT, MID, lgfx::top_center); break;
     }
     case ALERT: {
       air::Alert a = watch.alert; bool on = now / 400 & 1; const air::Net& n = watch.alertNet; g.fillRect(0, 0, W, 26, on ? RED : rgb(120, 30, 40)); put(g, air::alertTitle(a), W / 2, 5, 0xFFFF, MID, lgfx::top_center);
@@ -300,7 +319,7 @@ void App::drawFun(LGFX_Sprite& g, uint32_t now) {
   const kit::Kit& k = locker.k; char s[80];
   switch (mode) {
     case MENU: {
-      const uint16_t C[3] = {VIOLET, AMBER, GREEN}; head(g, menuTitle(which), C[which]); snprintf(s, sizeof s, "%u bits", k.bits); put(g, s, 312, 3, AMBER, MID, lgfx::top_right); pet(g, 12, 32, 3, now - saidAt < 2500 && saidAt ? critter::REFUSE : critter::IDLE); int n = menuSize(), st = n > 6 ? 18 : 20;
+      const uint16_t C[4] = {VIOLET, AMBER, GREEN, RED}; head(g, menuTitle(which), C[which]); snprintf(s, sizeof s, "%u bits", k.bits); put(g, s, 312, 3, AMBER, MID, lgfx::top_right); pet(g, 12, 32, 3, now - saidAt < 2500 && saidAt ? critter::REFUSE : critter::IDLE); int n = menuSize(), st = n > 6 ? 18 : 20;
       for (int i = 0; i < n; i++) { int y = 26 + i * st; if (i == row) g.fillRoundRect(150, y - 1, 164, 18, 5, C[which]); put(g, MENUS[which][i].name, 160, y, i == row ? BG : TEXT); if (which == DOJO_M && i == 1 && k.dailyDone) put(g, "done", 306, y, i == row ? BG : GREEN, MID, lgfx::top_right); }
       foot(g, MENUS[which][row % n].note); break;
     }
@@ -337,9 +356,21 @@ void App::drawFun(LGFX_Sprite& g, uint32_t now) {
     }
     case FORK:
       head(g, "Fork", VIOLET); pet(g, 10, 34, 2, critter::HAPPY);
-      if (core.master()) { put(g, "Start a new parcel.", 100, 36, TEXT); put(g, "You keep bits, hats, badges, log", 100, 56, DIM); put(g, "and devices. +200 bits, and a", 100, 72, DIM); put(g, "mark on your home screen.", 100, 88, DIM); put(g, "Hold B to fork", W / 2, 126, GREEN, MID, lgfx::top_center); }
-      else { put(g, "Masters can fork: a new life,", 100, 40, TEXT); put(g, "keeping everything you own.", 100, 58, TEXT); snprintf(s, sizeof s, "You have %lu of %d XP.", (unsigned long)core.total(), packet::XP_MASTER); put(g, s, 100, 86, AMBER); }
+      if (const packet::Pet& p = core.p; core.canFork() && p.hasMate) {
+        pair(g, 100, 28); snprintf(s, sizeof s, "%s and %s", critter::name(p.form), critter::name(p.mateForm)); fit(g, s, 100, 72, 214, TEXT); put(g, "The parcel takes after both, and", 100, 89, DIM); put(g, core.master() ? "you keep everything. +200 bits" : "you keep everything you own.", 100, 104, DIM); put(g, "Hold B to open it", W / 2, 130, GREEN, MID, lgfx::top_center);
+      } else if (core.master()) { put(g, "Start a new parcel.", 100, 36, TEXT); put(g, "You keep bits, hats, badges, log", 100, 56, DIM); put(g, "and devices. +200 bits, and a", 100, 72, DIM); put(g, "mark on your home screen.", 100, 88, DIM); put(g, "Hold B to fork", W / 2, 126, GREEN, MID, lgfx::top_center); }
+      else { put(g, "For masters, or after a merge:", 100, 40, TEXT); put(g, "a new life, and you keep it all.", 100, 58, TEXT); snprintf(s, sizeof s, "You have %lu of %d XP.", (unsigned long)core.total(), packet::XP_MASTER); put(g, s, 100, 86, AMBER); }
       foot(g, "C back"); break;
+    case CODE:
+      head(g, "Egg code", RED); pet(g, 6, 34, 2, critter::IDLE);
+      if (core.grown()) { char o[8]; code(o); g.fillRoundRect(100, 32, 206, 42, 8, PANEL); g.setTextSize(2); put(g, o, 203, 53, AMBER, MID, lgfx::middle_center); g.setTextSize(1); put(g, "A friend who types this gets", 100, 82, DIM); put(g, "an egg or parcel with me.", 100, 98, DIM); put(g, core.p.hasMate ? "Your own parcel is waiting: Me > Fork" : "Have a friend's code? Press B.", W / 2, 130, core.p.hasMate ? DIM : GREEN, MID, lgfx::top_center); }
+      else { put(g, "I get a code as an adult,", 100, 48, TEXT); put(g, "at 400 XP and well fed.", 100, 66, TEXT); }
+      foot(g, core.canPair() ? "B type a code   C back" : "C back"); break;
+    case TYPING: {
+      head(g, "A friend's code", RED); for (int i = 0; i < egg::LETTERS; i++) { int x = 226 + i % 3 * 30, y = 34 + i / 3 * 36; g.fillRoundRect(x, y, 26, 32, 5, PANEL); if (i == typing.n) g.drawRoundRect(x, y, 26, 32, 5, AMBER); if (i < typing.n) { char t[2] = {typing.s[i], 0}; put(g, t, x + 13, y + 17, AMBER, BIG, lgfx::middle_center); } }
+      for (int r = 0; r < egg::ROWS; r++) { bool on = typing.n < egg::LETTERS && r == typing.row; if (on) g.fillRoundRect(6, 28 + r * 26, 210, 25, 5, typing.inRow ? PANEL : AMBER); for (int i = 0; i < egg::COLS; i++) { char t[2] = {egg::ABC[r * egg::COLS + i], 0}; int x = 20 + i * 26; bool me = on && typing.inRow && i == typing.col; if (me) g.fillRoundRect(x - 12, 28 + r * 26, 24, 25, 5, AMBER); put(g, t, x, 41 + r * 26, me || (on && !typing.inRow) ? BG : TEXT, BIG, lgfx::middle_center); } }
+      put(g, typed, W / 2, 137, RED, MID, lgfx::top_center); foot(g, typing.n == egg::LETTERS ? "C delete" : typing.inRow ? "A next letter   B take it   C rows" : typing.n ? "A next row   B open it   C delete" : "A next row   B open it   C back"); break;
+    }
     case NEWS: head(g, "New badge!", AMBER); pet(g, 24, 32, 3, critter::HAPPY); fit(g, kit::BADGE[newsBadge % kit::BADGES], 160, 60, 150, TEXT); put(g, "+5 bits", 160, 84, AMBER); break;
     default: break;
   }

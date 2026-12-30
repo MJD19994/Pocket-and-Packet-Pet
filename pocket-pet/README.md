@@ -1,8 +1,10 @@
 # Pocket Pet
 
 A keychain virtual pet in the spirit of the 1990s originals, with a lot more to do. It hatches, gets hungry, makes a mess, falls
-ill, sleeps at night, and grows into one of eight adults depending on how you treat it and what you do together. There are three
+ill, sleeps at night, and grows into one of twelve adults, four of which only a certain pair of parents can have, depending on how you treat it and what you do together. There are three
 buttons, and it needs no phone, account or WiFi.
+
+**New here? [The guide](GUIDE.md) explains every feature, with pictures.**
 
 ![Pocket Pet in a mint green case and Pocket Pet Lite in a lilac egg](docs/pocket_pet.jpg)
 
@@ -43,9 +45,9 @@ This is the same for both versions.
 | **Shop, wardrobe and rooms** | Coins buy food, eight things to wear and five rooms |
 | **Today's tasks** | Small daily jobs that pay coins |
 | **Steps** | Your walking counts, if the motion sensor is fitted |
-| **Visits and eggs** | Two pets held near each other can play, swap gifts and have an egg that inherits from both |
-| **Looks** | Seven coats (one rare), five tails, cheeks and brows, handed down the family |
-| **Collection** | An album of all eight adults, 20 badges and a family tree |
+| **Visits and eggs** | Two pets held near each other can play, swap gifts and have an egg that inherits from both: coat, tail, ears, horns, wings, body color and more. No second pet nearby? Swap egg codes with a friend. A pet on v0.4 can only visit pets that are also on v0.4 |
+| **Looks** | Seven coats (one rare), five tails, cheeks, brows, ears, horns and wings, handed down the family. The color version adds six body colors |
+| **Collection** | An album of all twelve adults, 21 badges and a family tree |
 | **Useful** | Clock, alarm and a 25 minute focus timer that the pet sits through with you |
 | **Extras** | Seasons and holidays, old age, babysitter pause, and a backup you can copy to a PC |
 
@@ -61,6 +63,10 @@ This is the same for both versions.
 | Good care and lots of gardening | Mossback |
 | Good care and lots of visits | Kittle |
 | Good care and lots of evening games | Sootle |
+| Fernling and Sootle as parents | Duskbud |
+| Pipwing and Mossback as parents | Nestback |
+| Kittle and Lopper as parents | Loppet |
+| Tusker and Grumble as parents | Rumblehorn |
 
 It never dies. It goes off to see the world and leaves an egg. The **relaxed** pace (the default) gives you an hour to answer a call, and
 **classic** gives you 20 minutes.
@@ -106,6 +112,11 @@ minutes for the egg to hatch.
 - The picture is upright with the USB socket on the right, as in the printed case. To turn it over, change `SCREEN_ROTATION` in `config.h` from 1 to 3. Brightness and times are there too.
 - To put Packet Pet back, run `pio run -e tdisplay_s3 -t upload` in `packet-pet/firmware`.
 
+## On a breadboard (optional)
+
+Pocket Pet also runs on an ESP32-S3 board with R8 memory and a 1.9" or 2" ST7789 screen. Wire it as in [Packet Pet's breadboard section](../packet-pet/README.md#breadboard-prototype-optional),
+then pick it in the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) under **Building on a breadboard?**, or run `pio run -e breadboard_s3 -t upload` in `pocket-pet/firmware`.
+
 ## WiFi time (optional)
 
 Nothing on the board keeps time while it is switched off. If you like, the pet can set its own clock over your WiFi.
@@ -120,6 +131,15 @@ It asks a public time server for the time and turns WiFi off again. Daylight sav
 Away from home it carries on from where its clock stopped, and **B** on the home screen corrects it.
 
 Your WiFi password is saved encrypted on the pet. Use **Forget** to delete it before you give the pet away. Pocket Pet Lite does not have WiFi time.
+
+## Update
+
+There are two ways. Both keep your pet.
+
+- **USB:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer. This works for every version of the pet.
+- **WiFi (LilyGO only, optional):** open **Settings > Update** and press **B** to look for a new version. If there is one, press **B** again to install it. It uses the WiFi you saved under WiFi time.
+
+The pet never looks for updates by itself. If a new version does not start, the old one comes back.
 
 # Pocket Pet Lite (black and white)
 

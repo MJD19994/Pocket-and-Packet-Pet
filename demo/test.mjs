@@ -41,14 +41,18 @@ const check = (what, ok) => { checks++; if (!ok) { bad++; console.log("FAILED:",
   m._meetPet(2); home(); m._save(); const at = m._saved(), size = m._saveSize(), kept = m.HEAPU8.slice(at, at + size); m._meetPet(0); check("a new parcel", name() === "Parcel");
   m.HEAPU8.set(kept, m._saved()); check("the save comes back", m._restore() === 1 && name() === "Sentry"); kept[40] ^= 1; m.HEAPU8.set(kept, m._saved()); check("a damaged save is refused", m._restore() === 0);
   for (let i = 0; i < 8; i++) { home(); tap(0); tap(1); if (screen() === "CONSENT") break; } check("checkup asks first", screen() === "CONSENT"); m._button(1, 1); wait(2500); m._button(1, 0); check("holding B starts it", screen() === "LAB"); wait(12000); check("the report arrives", screen() === "REPORT");
+  m._meetPet(3); for (let i = 0; i < 8; i++) { home(); tap(0); tap(1); if (screen() === "MENU") { tap(0); tap(1); if (screen() === "VISIT") break; } } check("Merge looks for a friend", screen() === "VISIT" && !m._hasMate()); wait(5000); check("and leaves a parcel", m._hasMate() === 1);
   let fixes = 0; while (m.UTF8ToString(m._worstFinding()) && fixes < 30) { m._fixWorst(); fixes++; } check("everything can be fixed", fixes > 4 && fixes < 30);
 }
 {
   const m = await need("./dist/site/pocket.js")(), screen = () => m.UTF8ToString(m._screen()), name = () => m.UTF8ToString(m._petName());
   const wait = (ms) => { for (let t = 0; t < ms; t += 40) m._frame(40); }, tap = (i) => { m._button(i, 1); m._frame(40); m._button(i, 0); wait(300); };
   m._start(2026, 12, 28); wait(200); check("starts as an egg", screen() === "EGG"); m._skip(5); wait(200); check("it hatches", name() === "Blip");
-  for (let a = 1; a <= 10; a++) { m._meetPet(a); wait(300); check(`age ${a} is awake and at home`, !["EGG", "LEFT_HOME", "ASLEEP"].includes(screen())); }
+  for (let a = 1; a <= 14; a++) { m._meetPet(a); wait(300); check(`age ${a} is awake and at home`, !["EGG", "LEFT_HOME", "ASLEEP"].includes(screen())); }
   for (let i = 0; i < 7; i++) tap(0); tap(0); tap(1); tap(1); wait(5000); check("a visitor comes", screen() !== "VISIT");
+  check("saying hello leaves no egg", !m._hasMate());
+  { const n = await need("./dist/site/pocket.js")(), at = () => n.UTF8ToString(n._screen()), pass = (ms) => { for (let t = 0; t < ms; t += 40) n._frame(40); }, press = (i) => { n._button(i, 1); n._frame(40); n._button(i, 0); pass(300); };
+    n._start(2026, 12, 28); n._meetPet(3); pass(9000); for (let i = 0; i < 8; i++) press(0); press(1); press(0); press(1); check("Egg for two looks for a friend", at() === "VISIT" && !n._hasMate()); pass(5000); check("and leaves an egg", n._hasMate() === 1); }
   m._meetPet(3); m._save(); const at = m._saved(), kept = m.HEAPU8.slice(at, at + m._saveSize()); m._meetPet(0); m.HEAPU8.set(kept, m._saved()); check("the save comes back", m._restore() === 1 && name() === "Fernling");
   let hours = 0; while (screen() !== "LEFT_HOME" && hours < 3000) hours += m._skip(60) / 60; check("a pet that is left alone leaves home in the end", screen() === "LEFT_HOME"); tap(1); check("and leaves an egg", screen() === "EGG");
 }

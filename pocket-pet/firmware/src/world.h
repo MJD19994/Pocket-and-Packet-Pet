@@ -30,8 +30,8 @@ static const Wear HATS[critter::HAT_COUNT] = {{"Nothing", 0}, {"Bow", 40}, {"Par
 enum Room : uint8_t { PLAIN, WINDOW, BOOKS, BEACH, FOREST, SPACE, ROOMS };
 static const Wear ROOM[ROOMS] = {{"Plain", 0}, {"Window", 60}, {"Bookshelf", 90}, {"Beach", 150}, {"Forest", 150}, {"Space", 300}};
 
-enum Badge : uint8_t { B_HATCH, B_ADULT, B_FAREWELL, B_FAMILY5, B_WALK5K, B_WALK100K, B_FRIEND, B_FRIENDS10, B_EGG2, B_HARVEST, B_MELON, B_FOCUS10, B_RICH, B_GAMES50, B_ALLGAMES, B_ALBUM4, B_ALBUM8, B_STARRY, B_HATS5, B_STREAK7, BADGES };
-static const char* const BADGE[BADGES] = {"First egg", "All grown up", "Bon voyage", "Five generations", "5,000 step day", "100,000 steps", "First friend", "Ten visits", "Egg for two", "Green fingers", "Star farmer", "Ten focus hours", "500 coins", "Fifty games", "Won every game", "Four adults met", "All eight adults", "A starry one", "Five hats", "Seven day streak"};
+enum Badge : uint8_t { B_HATCH, B_ADULT, B_FAREWELL, B_FAMILY5, B_WALK5K, B_WALK100K, B_FRIEND, B_FRIENDS10, B_EGG2, B_HARVEST, B_MELON, B_FOCUS10, B_RICH, B_GAMES50, B_ALLGAMES, B_ALBUM4, B_ALBUM8, B_STARRY, B_HATS5, B_STREAK7, B_HYBRID, BADGES };
+static const char* const BADGE[BADGES] = {"First egg", "All grown up", "Bon voyage", "Five generations", "5,000 step day", "100,000 steps", "First friend", "Ten visits", "Egg for two", "Green fingers", "Star farmer", "Ten focus hours", "500 coins", "Fifty games", "Won every game", "Four adults met", "All eight adults", "A starry one", "Five hats", "Seven day streak", "A whole new kind"};
 
 enum Task : uint8_t { T_WALK, T_GAMES, T_WIN, T_WATER, T_HARVEST, T_FAV, T_FOCUS, T_CLEAN, TASKS };
 struct TaskInfo { const char* text; uint8_t goal, pay; };
@@ -39,7 +39,7 @@ static const TaskInfo TASK[TASKS] = {{"Walk 2,000 steps", 20, 12}, {"Play 3 game
 constexpr int GAME_COUNT = 6;
 
 struct Plot { uint8_t crop; uint8_t pad; uint16_t grown, water; };          // crop 0 = empty, else CROPS index + 1
-struct Ancestor { uint8_t form, coat, tail, days; };
+struct Ancestor { uint8_t form, days, hasMate, mateKind, mateForm, spare[3]; critter::Genes g, mate; };      // days 0 = nobody
 
 struct World {
   uint32_t magic; uint16_t version, coins;
@@ -47,20 +47,37 @@ struct World {
   uint8_t pantry[FOOD_COUNT], seeds[CROP_COUNT];
   uint16_t hats, rooms; uint8_t hat, room, knowsFavourite, alarmOn; uint16_t alarmAt, streak;
   Plot plot[PLOTS];
-  uint8_t task[3], got[3], paid[3], dayDone, birthM, birthD, seen8; uint16_t hopBest;
+  uint8_t task[3], got[3], paid[3], dayDone, birthM, birthD, spare; uint16_t hopBest;
   uint32_t badges, steps, stepsAll; uint16_t stepCoins, focusMin, games, wonMask, visits, setupLeft;    // setupLeft: 1 until the clock and date have been set for the first time
-  Ancestor tree[6]; uint32_t rng, sum;
+  uint32_t rng, seen; Ancestor tree[6]; uint8_t spare2[32]; uint32_t sum;   // seen: one bit for each adult in the album
 };
 constexpr uint32_t MAGIC = 0x50574F31;
-inline uint32_t checksum(const World& w) { const uint8_t* b = (const uint8_t*)&w; uint32_t h = 2166136261u; for (size_t i = 0; i < offsetof(World, sum); i++) h = (h ^ b[i]) * 16777619u; return h; }
+using pet::checksum;
 inline int monthDays(int y, int m) { static const uint8_t D[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}; return m < 1 || m > 12 ? 30 : m == 2 && y % 4 == 0 && (y % 100 || y % 400 == 0) ? 29 : D[m - 1]; }
 inline bool valid(const World& w) {
-  if (w.magic != MAGIC || w.version != 1 || w.sum != checksum(w)) return false;
+  if (w.magic != MAGIC || w.version != 2 || w.sum != checksum(w)) return false;
   if (w.coins > COINS_MAX || w.year < 2026 || w.year > 2099 || w.month < 1 || w.month > 12 || w.day < 1 || w.day > monthDays(w.year, w.month) || w.hat >= critter::HAT_COUNT || w.room >= ROOMS || w.alarmAt >= 1440) return false;
   for (const Plot& p : w.plot) if (p.crop > CROP_COUNT) return false;
   for (uint8_t t : w.task) if (t >= TASKS) return false;
-  for (const Ancestor& a : w.tree) if (a.form >= critter::FORM_COUNT || a.coat >= critter::COATS || a.tail >= critter::TAILS) return false;
+  for (const Ancestor& a : w.tree) if (a.form >= critter::FORM_COUNT || a.mateKind > 1 || !critter::known(a.g) || !critter::known(a.mate)) return false;
   return true;
+}
+// The save of v0.3 and before.
+struct WorldV1 {
+  uint32_t magic; uint16_t version, coins, year; uint8_t month, day, pantry[FOOD_COUNT], seeds[CROP_COUNT]; uint16_t hats, rooms; uint8_t hat, room, knowsFavourite, alarmOn; uint16_t alarmAt, streak;
+  Plot plot[PLOTS]; uint8_t task[3], got[3], paid[3], dayDone, birthM, birthD, seen8; uint16_t hopBest; uint32_t badges, steps, stepsAll; uint16_t stepCoins, focusMin, games, wonMask, visits, setupLeft;
+  struct { uint8_t form, coat, tail, days; } tree[6]; uint32_t rng, sum;
+};
+static_assert(offsetof(WorldV1, tree) == offsetof(World, rng), "both begin the same");
+inline bool read(const void* data, size_t n, World& out) {
+  World w; memset(&w, 0, sizeof w);
+  if (n == sizeof w) { memcpy(&w, data, n); if (!valid(w)) return false; out = w; return true; }
+  WorldV1 o; if (n != sizeof o) return false;
+  memcpy(&o, data, n); if (o.magic != MAGIC || o.version != 1 || o.sum != checksum(o)) return false;
+  memcpy(&w, &o, offsetof(WorldV1, tree)); w.version = 2; w.spare = 0; w.seen = o.seen8; w.rng = o.rng;
+  for (int i = 0; i < 6; i++) { w.tree[i].form = o.tree[i].form; w.tree[i].days = o.tree[i].days; w.tree[i].g.coat = o.tree[i].coat; w.tree[i].g.tail = o.tree[i].tail; }
+  w.sum = checksum(w); if (!valid(w)) return false;
+  out = w; return true;
 }
 enum Season : uint8_t { WINTER, SPRING, SUMMER, AUTUMN };
 enum Special : uint8_t { ORDINARY, NEW_YEAR, VALENTINE, HALLOWEEN, HOLIDAYS, BIRTHDAY };
@@ -70,13 +87,13 @@ class Keeper {
   World w{}; pet::Core* core = nullptr;
   uint8_t news = 255;                                                      // a badge just earned, for the screen to show
   uint16_t focusLeft = 0;                                                  // minutes, not saved
-  bool alarmRinging = false, focusDone = false;
+  bool alarmRinging = false, focusDone = false, walks = false;               // walks: a motion sensor is fitted, so walking can be a task
 
   void fresh(uint32_t seed) {
-    memset(&w, 0, sizeof w); w.magic = MAGIC; w.version = 1; w.setupLeft = 1; w.coins = 30; w.year = 2027; w.month = 1; w.day = 1; w.hats = 1; w.rooms = 1; w.alarmAt = 7 * 60;
+    memset(&w, 0, sizeof w); w.magic = MAGIC; w.version = 2; w.setupLeft = 1; w.coins = 30; w.year = 2027; w.month = 1; w.day = 1; w.hats = 1; w.rooms = 1; w.alarmAt = 7 * 60;
     w.pantry[0] = 2; w.seeds[0] = 2; w.rng = seed ? seed : 1; deal();
   }
-  uint32_t rnd(uint32_t n) { w.rng ^= w.rng << 13; w.rng ^= w.rng >> 17; w.rng ^= w.rng << 5; return w.rng % n; }
+  uint32_t rnd(uint32_t n) { if (!w.rng) w.rng = 1; w.rng ^= w.rng << 13; w.rng ^= w.rng >> 17; w.rng ^= w.rng << 5; return w.rng % n; }
   void earn(int n) { w.coins = w.coins + n > COINS_MAX ? COINS_MAX : w.coins + n; if (w.coins >= 500) badge(B_RICH); }
   void badge(uint8_t b) { if (w.badges >> b & 1) return; w.badges |= 1u << b; news = b; earn(5); }
   int count(uint32_t bits) const { int n = 0; for (; bits; bits &= bits - 1) n++; return n; }
@@ -103,7 +120,9 @@ class Keeper {
     w.dayDone = 0; w.steps = 0; w.stepCoins = 0; deal();
     if (special() != ORDINARY) { earn(20); if (w.pantry[6] < 99) w.pantry[6]++; }    // a present on special days
   }
-  void deal() { for (int i = 0; i < 3; i++) { bool again; do { w.task[i] = rnd(TASKS); again = false; for (int j = 0; j < i; j++) again |= w.task[j] == w.task[i]; } while (again); w.got[i] = w.paid[i] = 0; } }
+  void pick(int i) { bool again; do { w.task[i] = rnd(TASKS); again = w.task[i] == T_WALK && !walks; for (int j = 0; j < 3; j++) again |= j != i && w.task[j] == w.task[i]; } while (again); w.got[i] = w.paid[i] = 0; }
+  void deal() { for (uint8_t& t : w.task) t = TASKS; for (int i = 0; i < 3; i++) pick(i); }
+  void sensor(bool fitted) { walks = fitted; if (!walks) for (int i = 0; i < 3; i++) if (w.task[i] == T_WALK && !w.paid[i]) pick(i); }   // without one, a walk from an older save makes way
   void did(Task t, int n = 1) {
     for (int i = 0; i < 3; i++) if (w.task[i] == t && !w.paid[i]) {
       int g = w.got[i] + n; w.got[i] = g > TASK[t].goal ? TASK[t].goal : g;
@@ -155,13 +174,13 @@ class Keeper {
   // ---- the family album ----
   void grew(uint8_t form) {
     if (form == critter::BLIP) badge(B_HATCH);
-    if (form < critter::FIRST_ADULT || form > critter::LAST_ADULT) return;
-    w.seen8 |= 1 << (form - critter::FIRST_ADULT); badge(B_ADULT); if (core->p.g.coat == critter::COATS - 1) badge(B_STARRY);
-    int n = count(w.seen8); if (n >= 4) badge(B_ALBUM4); if (n >= 8) badge(B_ALBUM8);
+    int at = critter::adultIndex(form); if (at < 0) return;
+    w.seen |= 1u << at; if (at >= 8) badge(B_HYBRID); badge(B_ADULT); if (core->p.g.coat == critter::COATS - 1) badge(B_STARRY);
+    int n = count(w.seen & 0xFF); if (n >= 4) badge(B_ALBUM4); if (n >= 8) badge(B_ALBUM8);
   }
   void left(bool happy) {                                                  // it has moved out: into the family tree
     const pet::Pet& p = core->p; for (int i = 5; i > 0; i--) w.tree[i] = w.tree[i - 1];
-    w.tree[0] = {p.form, p.g.coat, p.g.tail, (uint8_t)(core->days() > 255 ? 255 : core->days())};
+    Ancestor& a = w.tree[0]; memset(&a, 0, sizeof a); a.form = p.form; a.days = core->days() > 255 ? 255 : core->days(); a.g = p.g; a.hasMate = p.hasMate; a.mateKind = p.mateKind; a.mateForm = p.mateForm; a.mate = p.mate;
     if (happy) { badge(B_FAREWELL); earn(50); }
     if (p.generation >= 5) badge(B_FAMILY5);
     w.knowsFavourite = 0;

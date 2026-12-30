@@ -19,18 +19,35 @@ constexpr int BUDGET_MAX = 30;                             // new networks that 
 struct Pet {
   uint32_t magic; uint8_t version, form, fuel, mood, glitched, sound, bright, budget;
   uint16_t generation, friends, tEmpty, tFuel, tMood, tBudget, tVisit, tLab, streak, bestStreak;
+  uint32_t age, xp[3], nets, answers, labs, alerts, rng;
+  critter::Genes g, mate;                                    // what it looks like, and the pet it has merged with
+  uint8_t hasMate, mateKind, mateForm, parentA, parentB, parentKind, spare[14];
+  uint32_t sum;
+};
+// The save of v0.3 and before. Such a pet carries on: only the layout changes.
+struct PetV2 {
+  uint32_t magic; uint8_t version, form, fuel, mood, glitched, sound, bright, budget;
+  uint16_t generation, friends, tEmpty, tFuel, tMood, tBudget, tVisit, tLab, streak, bestStreak;
   uint32_t age, xp[3], nets, answers, labs, alerts, rng, sum;
 };
 constexpr uint32_t MAGIC = 0x50415032;
-inline uint32_t checksum(const Pet& p) { const uint8_t* b = (const uint8_t*)&p; uint32_t h = 2166136261u; for (size_t i = 0; i < offsetof(Pet, sum); i++) h = (h ^ b[i]) * 16777619u; return h; }
-inline bool valid(const Pet& p) { return p.magic == MAGIC && p.version == 2 && p.sum == checksum(p) && p.form >= critter::PARCEL && p.form <= critter::GLITCH && p.fuel <= 100 && p.mood <= 100; }
+template <class P> uint32_t checksum(const P& p) { const uint8_t* b = (const uint8_t*)&p; uint32_t h = 2166136261u; for (size_t i = 0; i < offsetof(P, sum); i++) h = (h ^ b[i]) * 16777619u; return h; }
+inline bool valid(const Pet& p) { return p.magic == MAGIC && p.version == 3 && p.sum == checksum(p) && p.form >= critter::PARCEL && p.form <= critter::GLITCH && p.fuel <= 100 && p.mood <= 100 && critter::known(p.g) && critter::known(p.mate) && p.mateKind <= 1; }
+// Reads a save of either version. False leaves out alone.
+inline bool read(const void* data, size_t n, Pet& out) {
+  if (n == sizeof(Pet)) { Pet p; memcpy(&p, data, n); if (!valid(p)) return false; out = p; return true; }
+  PetV2 o; if (n != sizeof o) return false;
+  memcpy(&o, data, n); if (o.magic != MAGIC || o.version != 2 || o.sum != checksum(o)) return false;
+  Pet p; memset(&p, 0, sizeof p); memcpy(&p, &o, offsetof(PetV2, sum)); p.version = 3; p.sum = checksum(p); if (!valid(p)) return false;
+  out = p; return true;
+}
 
 class Core {
  public:
   Pet p{};
   void fresh(uint32_t seed) {
     uint16_t gen = p.magic == MAGIC ? p.generation + 1 : 1;
-    memset(&p, 0, sizeof p); p.magic = MAGIC; p.version = 2; p.form = critter::PARCEL; p.fuel = 60; p.mood = 70; p.sound = 1; p.bright = 160;
+    memset(&p, 0, sizeof p); p.magic = MAGIC; p.version = 3; p.form = critter::PARCEL; p.fuel = 60; p.mood = 70; p.sound = 1; p.bright = 160;
     p.budget = BUDGET_MAX; p.generation = gen; p.rng = seed ? seed : 1; p.tVisit = 60; p.tLab = 360;
   }
   uint32_t rnd(uint32_t n) { p.rng ^= p.rng << 13; p.rng ^= p.rng >> 17; p.rng ^= p.rng << 5; return p.rng % n; }
@@ -66,7 +83,19 @@ class Core {
   void trained(int n) { eat(n * 2, n * 2); learn(SCHOLAR, n); }          // the bit trainer and the Firewall game
   bool master() const { return total() >= XP_MASTER && !p.glitched; }
   void gifted() { eat(15, 10); }
-  void fork(uint32_t seed) { uint16_t f = p.friends; uint8_t s = p.sound, b = p.bright; fresh(seed); p.friends = f; p.sound = s; p.bright = b; p.xp[SCOUT] = p.xp[GUARD] = p.xp[SCHOLAR] = 10; }
+  // ---- merging: two adults agree, and the next parcel takes after both ----
+  bool grown() const { return total() >= XP_ADULT && !p.glitched; }
+  bool canPair() const { return grown() && !p.hasMate; }
+  void pair(const critter::Partner& m) { p.mate = m.g; p.hasMate = 1; p.mateKind = m.kind; p.mateForm = m.form; }
+  bool canFork() const { return master() || (p.hasMate && grown()); }
+  static int trackOf(uint8_t f) { return f >= critter::SENTRY && f <= critter::ORACLE ? (f - critter::SENTRY) % 3 : -1; }
+  void fork(uint32_t seed) { const Pet was = p; uint16_t f = p.friends; uint8_t s = p.sound, b = p.bright; fresh(seed); p.friends = f; p.sound = s; p.bright = b; p.xp[SCOUT] = p.xp[GUARD] = p.xp[SCHOLAR] = 10;
+    p.parentA = was.form; if (!was.hasMate) { p.g = was.g; return; }        // a plain fork looks like the one before
+    p.parentB = was.mateForm; p.parentKind = was.mateKind; bool two = was.mateKind == 1; const critter::Genes &one = was.g, &other = was.mate;
+    p.g.coat = !rnd(50) ? critter::COATS - 1 : !rnd(3) ? rnd(critter::COATS - 1) : rnd(2) ? one.coat : other.coat;
+    p.g.tail = two ? (rnd(2) ? one.tail : other.tail) : other.tail ? other.tail : 1;     // from a Pocket Pet parent it always gets a tail
+    for (int f : {(int)was.form, two ? (int)was.mateForm : 0}) { int t = trackOf(f); if (t >= 0) p.xp[t] += 40; }      // it has seen its parents work
+  }
   bool visited() { if (p.tVisit < 60) return false; p.tVisit = 0; p.friends++; eat(5, 40); return true; }
 
  private:

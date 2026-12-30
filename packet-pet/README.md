@@ -3,6 +3,8 @@
 A virtual pet for pen testers and home-lab people. It eats WiFi networks, stands guard over yours, spots trackers that follow you, checks
 your own network for risky open services, and trains you. What you do most decides what it grows into.
 
+**New here? [The guide](GUIDE.md) explains every feature, with pictures.**
+
 ![Packet Pet, a red case shaped like a small animal's head with a screen and three buttons](docs/packet_pet.jpg)
 
 *3D render of the case. The screen shows real firmware graphics with made-up data.*
@@ -40,11 +42,11 @@ There is no deauth, jamming, password capture, cracking or keystroke injection c
 | Mode | What it does | Sends anything? |
 |---|---|---|
 | **Scout** | Lists nearby 2.4 GHz networks and warns about open, WEP, WPS and missing PMF | No, it only listens |
-| **Guard** | Joins your WiFi and watches for the alerts below | Normal WiFi, a look at who is on your network every 5 minutes, or sooner when something new joins, and phone alerts if you set them up |
+| **Guard** | Joins your WiFi and watches for the alerts below | Normal WiFi, a look at who is on your network every 5 minutes, or sooner when something new joins, and phone alerts if you set them up, and once a day a look at this project's website for a new version (you can turn that off) |
 | **Checkup** | Finds devices on your own network, tries 15 risky services, gives a grade and what to fix, and remembers past results | Yes, on your own network |
 | **Dojo** | Quiz with 12 kinds of question, daily ten, bit trainer, and Firewall, a game of allow or block | No |
 | **Toolbox** | Tag watch, channel meter, my devices, alert log, passphrase maker, find a signal, Fix-it page | Only what the tool needs |
-| **Visit** | Meets another pet nearby | A short hello |
+| **Visit** | Meets another pet nearby. Two grown pets can merge, and the next fork takes after both. A pet on v0.4 can only visit pets that are also on v0.4 | A short hello |
 
 **Guard stays on** when you go back to the home screen, until you stop it with **B** on its own screen. It pauses while another job needs the radio, then carries on.
 It keeps the pet awake, so it uses more battery, and it stops below 15% unless the pet is charging. After a restart you start it again yourself.
@@ -167,6 +169,13 @@ The pioarduino IDE extension is an alternative, but do not install both.
 3. Tap your network in the list. If it is missing, use **Scan again** or **Type the name**. WEP, WPA and work-login networks are shown but cannot be picked.
 4. Enter its password and, if you want phone alerts, a web address. Tap **Save** and the pet restarts.
 
+**Update.** There are two ways. Both keep your pet and WiFi.
+
+- **USB:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer. This works for every version of the pet.
+- **WiFi (LilyGO only, optional):** open **Me > Settings > Update** and press **B** to look for a new version. If there is one, press **B** again to install it.
+
+While it is on Guard, the pet also looks for a new version once a day and tells you if there is one. **A** on that page turns this off. If a new version does not start, the old one comes back.
+
 **Good to know**
 
 - If the picture is upside down, change `SCREEN_ROTATION` in `config.h` (3 to 1, or 1 to 3). The T-Display-S3 build is set to 1, which is upright in the printed case with the USB socket on the right.
@@ -178,17 +187,18 @@ The pioarduino IDE extension is an alternative, but do not install both.
 # Breadboard prototype (optional)
 
 For any ESP32-S3 board with **R8** memory (8 MB of PSRAM), a small screen and three buttons. It runs the whole pet from a USB cable: no battery, case or soldering to the board.
+Pocket Pet runs on the same wiring, so you can switch pets without moving a wire.
 
 **If your board already has a 1.9" screen on it and says T-Display-S3, skip this.** That board is an S3 R8 too, so go straight to [Build it](#build-it).
 
 | Part | Notes |
 |---|---|
 | ESP32-S3 board with R8 memory | N8R8 or N16R8 both work. It needs pins 4 to 13 free |
-| 1.9" SPI screen, ST7789, 170 x 320 | [Waveshare's](https://www.waveshare.com/1.9inch-lcd-module.htm) is $11.99. Its pictures fill the screen exactly |
+| 1.9" (170 x 320) or 2" (240 x 320) SPI screen, ST7789 | [Waveshare's 1.9"](https://www.waveshare.com/1.9inch-lcd-module.htm) is $11.99. The pictures fill that one exactly |
 | 3x tact switch, passive piezo buzzer, 220 ohm resistor | The buzzer is optional |
 | Breadboard and jumper wires | Keep the screen's wires short, about 10 cm |
 
-A 2.0 to 2.8" screen of 240 x 320 also works, with black bars above and below. Set `SCREEN_KIND` in `config.h` to 2 for ST7789 or 3 for ILI9341.
+A 2" screen shows black bars above and below the picture. For an ILI9341 screen, set `SCREEN_KIND` in `config.h` to 3 and build it yourself.
 A small one-color OLED will not work: the menus need 320 x 170.
 
 ![breadboard wiring](docs/breadboard_wiring.png)
@@ -204,7 +214,9 @@ A small one-color OLED will not work: the menus need 320 x 170.
 
 These pins suit the ESP32-S3-DevKitC-1. If your board has a different layout, change the numbers at the top of `config.h`.
 
-**Flash it.** Set up your PC and open the firmware as in [Flash it](#flash-it), then run `pio run -e breadboard_s3 -t upload`. Expected ending: `[SUCCESS]`. If the board is not found, hold BOOT, tap RESET, let go and try again.
+**Flash it.** Open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer, open **Building on a breadboard?** and pick a pet.
+
+**To build it yourself,** set up your PC and open the firmware as in [Flash it](#flash-it), then run `pio run -e breadboard_s3 -t upload`. Expected ending: `[SUCCESS]`. If the board is not found, hold BOOT, tap RESET, let go and try again.
 
 **Test the wiring.** Hold A while you tap RESET.
 
@@ -216,7 +228,7 @@ These pins suit the ESP32-S3-DevKitC-1. If your board has a different layout, ch
 | Backlight on, no picture | Check pins 8 to 12. The names SCL and SDA are easy to swap |
 | Red and blue swapped | In `main.cpp`, in the block for a screen on SPI, change `p.rgb_order = false` to `true` |
 | Colors look like a negative | In the same place, change `p.invert` to the opposite |
-| White frame cut off or shifted | The screen is not 170 x 320, or needs another `SCREEN_KIND` |
+| White frame cut off or shifted | The screen is not an ST7789 of 1.9" or 2", or needs another `SCREEN_KIND` |
 | Specks or tearing | Shorten the wires, or lower `SCREEN_HZ` in `config.h` |
 | Extra memory shows 0 MB | It is not an R8 board. It may run, but short of memory |
 

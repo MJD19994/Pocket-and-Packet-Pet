@@ -36,7 +36,8 @@ function cards() {
     pick.setAttribute("aria-pressed", "false"); pick.dataset.id = b.id;
     if (b.picture) pick.append(el("span", { className: "screen" }, el("img", { src: packed ? packed.pictures[b.picture] : b.picture, alt: "" })));
     pick.append(el("strong", { textContent: b.name }), el("span", { className: "for", textContent: b.for }),
-      el("span", { className: "needs", textContent: b.board }), el("span", { className: "state" + (b.tested ? " ok" : ""), textContent: b.state }));
+      el("span", { className: "needs", textContent: b.board }));
+    if (b.state) pick.append(el("span", { className: "state" + (b.tested ? " ok" : ""), textContent: b.state }));
     $(b.extra ? "extras" : "cards").append(pick);
   }
 }

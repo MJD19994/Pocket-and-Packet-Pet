@@ -11,23 +11,8 @@
 #include "breadboard.h"
 
 #ifdef SCREEN_KIND
-// A screen on SPI. The PCB has Adafruit's 1.9" 320x170 ST7789 module, which shares the bus with its microSD slot.
-class Screen_ : public lgfx::LGFX_Device {
-#if SCREEN_KIND == 3
-  lgfx::Panel_ILI9341 panel;
-#else
-  lgfx::Panel_ST7789 panel;
-#endif
-  lgfx::Bus_SPI bus; lgfx::Light_PWM light;
- public:
-  Screen_() {
-    auto b = bus.config(); b.spi_host = SPI2_HOST; b.spi_mode = 0; b.freq_write = SCREEN_HZ; b.freq_read = 16000000; b.spi_3wire = false; b.use_lock = true; b.dma_channel = SPI_DMA_CH_AUTO;
-    b.pin_sclk = PIN_SCK; b.pin_mosi = PIN_MOSI; b.pin_miso = PIN_MISO; b.pin_dc = PIN_LCD_DC; bus.config(b); panel.setBus(&bus);
-    auto p = panel.config(); p.pin_cs = PIN_LCD_CS; p.pin_rst = PIN_LCD_RST; p.pin_busy = -1; p.panel_width = SCREEN_KIND == 1 ? 170 : 240; p.panel_height = 320; p.offset_x = SCREEN_KIND == 1 ? 35 : 0; p.offset_y = 0;
-    p.invert = SCREEN_KIND != 3; p.readable = false; p.rgb_order = false; p.bus_shared = true; panel.config(p);
-    auto l = light.config(); l.pin_bl = PIN_LCD_LIGHT; l.invert = false; l.freq = 5000; l.pwm_channel = 7; light.config(l); panel.setLight(&light); setPanel(&panel);
-  }
-};
+#include "spi_screen.h"
+typedef SpiScreen Screen_;
 #else
 // The T-Display-S3's own screen: ST7789 on an 8-bit parallel bus. Pins from LilyGO's pin table.
 class Screen_ : public lgfx::LGFX_Device {
@@ -41,6 +26,9 @@ class Screen_ : public lgfx::LGFX_Device {
     auto l = light.config(); l.pin_bl = 38; l.invert = false; l.freq = 5000; l.pwm_channel = 7; light.config(l); panel.setLight(&light); setPanel(&panel);
   }
 };
+#endif
+#ifndef SCREEN_TOP
+#define SCREEN_TOP 0
 #endif
 static Screen_ lcd; static LGFX_Sprite canvas(&lcd); static App app; static Preferences prefs;
 RTC_DATA_ATTR static uint32_t lastMinute = 0;                  // counted by a timer that runs on in deep sleep and ignores clock changes
@@ -66,19 +54,18 @@ static void play(App::Tune t) {
 }
 static bool load() {
   packet::Pet p; kit::Kit k;
-  if (prefs.getBytesLength("pet") != sizeof p || prefs.getBytes("pet", &p, sizeof p) != sizeof p || !packet::valid(p)) return false;
+  // "pet" is the save of v0.3 and before. It stays as it was, so going back to that version finds the pet of that day.
+  auto found = [&](const char* key) { uint8_t b[sizeof p]; size_t n = prefs.getBytesLength(key); return n && n <= sizeof b && prefs.getBytes(key, b, n) == n && packet::read(b, n, p); };
+  if (!found("pet3") && !found("pet")) return false;
   if (prefs.getBytesLength("kit") != sizeof k || prefs.getBytes("kit", &k, sizeof k) != sizeof k || !kit::valid(k)) return false;
   app.core.p = p; app.locker.k = k; return true;
 }
 static void save() {
   app.core.p.sum = packet::checksum(app.core.p); app.locker.k.sum = kit::checksum(app.locker.k);
-  prefs.putBytes("pet", &app.core.p, sizeof(packet::Pet)); prefs.putBytes("kit", &app.locker.k, sizeof(kit::Kit));
+  prefs.putBytes("pet3", &app.core.p, sizeof(packet::Pet)); prefs.putBytes("kit", &app.locker.k, sizeof(kit::Kit));
 }
 
 // ---- over USB: log, report, save, load <text> ----
-#ifdef BOARD_BREADBOARD
-static bool testAsked = false;
-#endif
 // For telling an attack from an ordinary goodbye: who, to whom, why, and whether it is a repeat. It has device addresses in it.
 static void printKicks(const air::Kick* k, uint32_t next, uint32_t since) {
   Serial.println("  ms  channel dBm  type      from -> to  (network)  number  reason");
@@ -91,6 +78,7 @@ static void printKicks(const air::Kick* k, uint32_t next, uint32_t since) {
 }
 static void printStorm() { if (app.watch.storms) { Serial.printf("Kick-off storm %lu, up to the moment of the alert:\n", (unsigned long)app.watch.storms); printKicks(app.watch.storm, app.watch.stormFrom, app.watch.stormAt); } }
 static void command(const String& s) {
+  for (int i = 0; i < 30 && !Serial; i++) delay(10);          // the chip needs 0.1 s to notice the listener, and cuts a long line short until then
   const kit::Kit& k = app.locker.k;
   if (s == "log") { Serial.println("seconds_since_1970,alert,detail"); for (int i = 0; i < app.locker.lines(); i++) Serial.printf("%lu,\"%s\",\"%s\"\n", (unsigned long)k.log[i].when, air::alertTitle(kit::kind(k.log[i])), k.log[i].text); }
   else if (s == "report") {
@@ -126,7 +114,7 @@ static int percent(float v) {
 
 #ifndef BOARD_BREADBOARD
 static void sleepNow() {
-  save(); theGear().job(Gear::IDLE); lcd.setBrightness(0); lcd.sleep();
+  save(); theGear().job(Gear::IDLE); gearKeep(); lcd.setBrightness(0); lcd.sleep();
 #ifdef BOARD_PCB
   pcb::light(0, 0);
 #else
@@ -142,9 +130,6 @@ static void sleepNow() {
 #endif
 
 static void show() { canvas.pushSprite(0, SCREEN_TOP); }
-#ifdef BOARD_BREADBOARD
-static void beep() { tone(PIN_BUZZER, 2700, 60); delay(80); noTone(PIN_BUZZER); }
-#endif
 
 void setup() {
 #ifdef PIN_LCD_POWER
@@ -170,7 +155,7 @@ void setup() {
 void loop() {
   static uint32_t lastDraw = 0, bSince = 0; static bool dim = false;
 #ifdef BOARD_BREADBOARD
-  if (testAsked) { testAsked = false; lcd.setBrightness(255); wiringTest(canvas, show, beep); lcd.setBrightness(app.core.p.bright); }
+  if (testAsked) { testAsked = false; lcd.setBrightness(255); wiringTest(canvas, show); lcd.setBrightness(app.core.p.bright); }
 #endif
   uint32_t now = millis();
   uint32_t t = uptime(); if (t - lastMinute >= 60) { uint32_t n = (t - lastMinute) / 60; lastMinute += n * 60; app.minutes(n); }
@@ -195,6 +180,7 @@ void loop() {
   gearLoop(now);
   app.update(k, now);
   if (app.dirty) { app.dirty = false; save(); }
+  if (theGear().update().state == update::STARTING) { save(); app.draw(canvas, now); show(); delay(1500); ESP.restart(); }
   serialLoop(); { static uint32_t told = 0; if (told != app.watch.storms) { told = app.watch.storms; printStorm(); } }
 #ifdef BOARD_PCB
   if (app.mode == App::ALERT) pcb::light(now / 300 & 1 ? 160 : 0, 0); else if (app.onDuty()) pcb::light(0, now / 100 % 40 ? 0 : 120); else pcb::light(0, 0);

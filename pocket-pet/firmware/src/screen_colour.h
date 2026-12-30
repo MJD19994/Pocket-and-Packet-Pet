@@ -1,10 +1,24 @@
-// screen_colour.h - the T-Display-S3's own screen: ST7789 on an 8-bit parallel bus. Pins from LilyGO's pin table.
+// screen_colour.h - the colour screen. On the T-Display-S3 that is its own: ST7789 on an 8-bit parallel bus. Pins from LilyGO's pin table.
 // The setup is the one Packet Pet uses. New here: off() cuts the screen's power and on() starts it again, without a restart.
 #pragma once
 #include <LovyanGFX.hpp>
 #include "colour_canvas.h"
 #include "config.h"
 
+#ifdef BOARD_BREADBOARD
+// A separate screen that keeps its power, so off() only puts it to sleep. If its BLK wire is on 3V3, the light stays on behind a black picture.
+#include "spi_screen.h"
+class ScreenColour : public SpiScreen {
+  bool begun = false;
+ public:
+  bool on() {
+    setBrightness(0); if (begun) { wakeup(); setBrightness(0); delay(5); return true; }
+    begun = init(); setRotation(SCREEN_ROTATION); fillScreen(0); return begun;       // black above and below the picture, once
+  }
+  void off() { setBrightness(0); sleep(); delay(120); }                                // the screen needs that long before it can wake again
+  void show(const Paint& c) { pushImage(0, SCREEN_TOP, Paint::W, Paint::H, (const lgfx::rgb565_t*)c.b); }
+};
+#else
 class ScreenColour : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 panel; lgfx::Bus_Parallel8 bus; lgfx::Light_PWM light;
  public:
@@ -28,3 +42,4 @@ class ScreenColour : public lgfx::LGFX_Device {
   }
   void show(const Paint& c) { pushImage(0, 0, Paint::W, Paint::H, (const lgfx::rgb565_t*)c.b); }
 };
+#endif

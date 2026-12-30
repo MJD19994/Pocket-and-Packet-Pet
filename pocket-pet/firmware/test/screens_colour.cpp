@@ -41,7 +41,7 @@ int main(int, char** v) {
   visit::Hello h; a.portrait(h); critter::Grid g; critter::Look k; k.g = {4, 1, 2, 1}; critter::draw(g, critter::KITTLE, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic); strcpy(h.name, "Kittle"); h.form = critter::KITTLE; h.court = 1; h.gift = 7; visit::seal(h); a.met(h); shot("meeting"); wait(4000); shot("egg_for_two"); wait(12000);
   { home(); shot("nest"); p.asleep = p.dark = 1; shot("nest_dark"); p.asleep = p.dark = 0; p.poop = 2; shot("nest_poop"); p.poop = 0; a.showFamily(); shot("family_egg"); key('b'); shot("wave_off"); key('c'); p.hasMate = 0; p.tCourt = 9999;
     menu(7); key('a', 2); key('b'); shot("egg_code"); key('b'); key('a'); key('b'); key('a', 3); shot("typing"); key('b'); for (int i = 0; i < 5; i++) key('b', 2); shot("typed_wrong"); home(); menu(7); key('b'); wait(600); a.metOld(); shot("needs_update"); key('c');
-    p.hasMate = 0; h.court = 1; visit::seal(h); menu(7); key('b'); wait(600); a.met(h); a.moment = App::M_NONE; shot("they_hoped"); wait(12000); home(); p.tCourt = 9999;
+    p.hasMate = 0; menu(7); key('b'); wait(600); { visit::Hello mine; a.portrait(mine); } h.court = 1; visit::seal(h); a.met(h); if (p.hasMate) return 9; a.moment = App::M_NONE; shot("they_hoped"); wait(12000); home(); p.tCourt = 9999;
     for (int f = critter::SPROUT; f <= critter::SOOTLE; f++) { uint8_t was = p.form; critter::Genes g0 = p.g; p.form = f; p.g = {}; p.g.keep = critter::AERIALS; p.g.coat = f % 7; char n[20]; snprintf(n, 20, "aerial%02d", f); a.showStats(); shot(n); p.form = was; p.g = g0; }
     home(); }
   a.home.news = world::B_EGG2; a.mode = App::MAIN; wait(100); shot("badge"); home();

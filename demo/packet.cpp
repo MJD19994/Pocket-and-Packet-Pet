@@ -108,6 +108,7 @@ struct WebGear : Gear {
     if (atHome()) ch = HOME_CHANNEL;
     if (j == LAB) { prog = 0; rep = lab::Report(); }                              // Guard may come back on while the report is still on screen
     if (j == SCOUT || j == METER) { app.watch.restart(now); ch = 1; hopAt = now; memset(perSecond, 0, sizeof perSecond); }
+    if (j == VISIT) { visit::Hello mine; app.portrait(mine); }                     // also notes whether a merge was offered
     if (j == TAGS) { tagAt = 0; followed = false; lookAround(); }
   }
   Link link() override { return joined ? UP : atHome() ? JOINING : DOWN; }
@@ -230,6 +231,7 @@ PAGE const char* screen() {
 }
 PAGE const char* placeName() { return PLACE_NAMES[place]; }
 PAGE const char* petName() { return critter::name(app.core.p.form); }
+PAGE int hasMate() { return app.core.p.hasMate; }     // for test.mjs
 PAGE int brightness() { return app.core.p.bright * 100 / 240; }
 // The same notes that main.cpp plays: pitch, length, pitch, length, 0
 PAGE const uint16_t* tune() {

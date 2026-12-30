@@ -14,7 +14,7 @@ static void visitor() {
 static void step(Keys k) {
   while ((int32_t)(now - minuteAt) >= 0) { minuteAt += 60000; app.minute(); }
   app.update(k, now);
-  if (!app.wantVisit) visitAt = 0; else if (!visitAt) visitAt = now + 3500; else if ((int32_t)(now - visitAt) >= 0) visitor();
+  if (!app.wantVisit) visitAt = 0; else if (!visitAt) { visitAt = now + 3500; visit::Hello mine; app.portrait(mine); } else if ((int32_t)(now - visitAt) >= 0) visitor();
 }
 
 PAGE void start(int year, int month, int day) { year_ = year; month_ = month; day_ = day; newEgg(); }
@@ -28,6 +28,7 @@ PAGE const char* screen() {
   return app.mode == App::VISIT ? "VISIT" : app.mode == App::LEFT_HOME ? "LEFT_HOME" : app.mode == App::SET_CLOCK || app.mode == App::SET_DATE ? "CLOCK" : "OTHER";
 }
 PAGE const char* petName() { return critter::name(app.core.p.form); }
+PAGE int hasMate() { return app.core.p.hasMate; }     // for test.mjs
 // The same notes that common.h plays: pitch, length, pitch, length, 0
 PAGE const uint16_t* tune() {
   static const uint16_t CLICK[] = {2400, 15, 0}, OKAY[] = {2000, 60, 2700, 90, 0}, NO[] = {1200, 120, 900, 160, 0}, CALL[] = {2700, 90, 2700, 90, 2700, 90, 0}, WIN[] = {2100, 80, 2400, 80, 2700, 80, 3200, 180, 0}, LOSE[] = {2000, 120, 1700, 120, 1400, 200, 0},

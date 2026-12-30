@@ -2,6 +2,8 @@ Two pets can now have a family. This is still a beta: things will change, and mo
 
 **[Try both pets in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one.
 
+**New: a guide to every feature**, with pictures, for [Pocket Pet](https://github.com/MJD19994/Pocket-and-Packet-Pet/blob/main/pocket-pet/GUIDE.md) and [Packet Pet](https://github.com/MJD19994/Pocket-and-Packet-Pet/blob/main/packet-pet/GUIDE.md).
+
 **Update both pets before a visit.** A pet on v0.4 can only visit pets that are also on v0.4. Your pet, its things and its family carry over when you update.
 
 ## New in Pocket Pet (color and Lite)
@@ -28,9 +30,10 @@ Two pets can now have a family. This is still a beta: things will change, and mo
 
 | | On a real board | Not confirmed yet |
 |---|---|---|
-| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | Merging and updating over WiFi. The fake WiFi alert, the kick-off alert and all the others |
-| **Pocket Pet** (color, T-Display-S3) | Installs and runs. WiFi time sets the clock | Eggs for two, egg codes, the new scenes and updating over WiFi. They pass their tests on a PC |
-| **Breadboard** | Runs with a 2" screen | The 1.9" screen |
+| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | Merging on this board. The fake WiFi alert, the kick-off alert and all the others |
+| **Pocket Pet** (color, T-Display-S3) | Installs and runs. WiFi time sets the clock. An egg with a Packet Pet on a breadboard | Eggs with another Pocket Pet, egg codes and the new scenes. They pass their tests on a PC |
+| **Updating over WiFi** (T-Display-S3) | Installing a new version | Going back to the old version when the new one does not start |
+| **Breadboard** | Runs with a 2" screen. Packet Pet merges with a Pocket Pet | The 1.9" screen |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
 Most of these checks were made on earlier or test versions. The v0.3 case has been printed. The Lite's egg case has not.

@@ -58,6 +58,7 @@ static void save() {
 
 // ---- commands over USB: save, load <text>, time 2027-01-31 18:05 -----------------
 static void command(const String& s) {
+  for (int i = 0; i < 30 && !Serial; i++) delay(10);          // the chip needs 0.1 s to notice the listener, and cuts a long line short until then
   if (s == "save") { char out[backup::TEXT + 1]; save(); backup::write(app.core.p, app.home.w, out); Serial.printf("load %s\n", out); }
   else if (s.startsWith("load ")) {
     pet::Pet p; world::World w;

@@ -78,6 +78,7 @@ static void printKicks(const air::Kick* k, uint32_t next, uint32_t since) {
 }
 static void printStorm() { if (app.watch.storms) { Serial.printf("Kick-off storm %lu, up to the moment of the alert:\n", (unsigned long)app.watch.storms); printKicks(app.watch.storm, app.watch.stormFrom, app.watch.stormAt); } }
 static void command(const String& s) {
+  for (int i = 0; i < 30 && !Serial; i++) delay(10);          // the chip needs 0.1 s to notice the listener, and cuts a long line short until then
   const kit::Kit& k = app.locker.k;
   if (s == "log") { Serial.println("seconds_since_1970,alert,detail"); for (int i = 0; i < app.locker.lines(); i++) Serial.printf("%lu,\"%s\",\"%s\"\n", (unsigned long)k.log[i].when, air::alertTitle(kit::kind(k.log[i])), k.log[i].text); }
   else if (s == "report") {

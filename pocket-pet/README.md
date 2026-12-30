@@ -193,7 +193,7 @@ The pioarduino IDE extension is an alternative, but do not install both.
 
 **First power-up:** set the clock and date with the buttons, then wait 3 minutes for the egg to hatch.
 
-- Without a clock chip it asks for the time after each power-off. The pet itself is always saved.
+- Without a clock chip the clock stops while it is switched off. Press B just after power-up to correct it. The pet itself is always saved.
 - It only charges with the slide switch **on**.
 - **Backup:** in the serial monitor type `save` and keep the line it prints. Paste that line back to restore the pet.
 

@@ -15,8 +15,15 @@ struct Keys { bool a = false, b = false, c = false; bool any() const { return a 
 
 class App {
  public:
-  enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, LEFT_HOME };
+  enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, NET, LEFT_HOME };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_CALL, T_WIN, T_LOSE, T_GROW, T_BYE, T_ALARM, T_DO, T_MI, T_SO };
+  // "WiFi time", only in the colour build and only if you set it up in Settings: wifi_time.h does the work and keeps these up to date.
+  enum NetState : uint8_t { N_IDLE, N_LOOKING, N_PAGE, N_JOINING, N_ASKING, N_SET, N_FAR, N_REFUSED, N_SILENT };
+  enum NetWish : uint8_t { W_NONE, W_SETUP, W_TIME, W_FORGET };
+  static constexpr int NET_AT = 4 * 60 + 10, NET_GAP = 90;   // the nightly look, after any clock change. The gap: once is enough when the clock goes back an hour
+  bool hasNet = false, netSaved = false; NetState net = N_IDLE; NetWish wish = W_NONE; char netName[33] = "", pageName[20] = "", pagePass[12] = "";
+  bool netBusy() const { return net == N_JOINING || net == N_ASKING; }
+  bool netPage() const { return net == N_LOOKING || net == N_PAGE; }
   static constexpr int SAVE_EVERY = 15; static constexpr uint32_t FIX_TIME_MS = 20000;
   pet::Core core; world::Keeper home;
   Mode mode = MAIN;
@@ -42,13 +49,14 @@ class App {
   // A backup's clock stopped when it was made, so the running clock stays.
   void restore(pet::Pet p, world::World w) { const world::World& o = home.w; p.clock = core.p.clock; w.year = o.year; w.month = o.month; w.day = o.day; w.setupLeft = o.setupLeft; core.p = p; home.w = w; }
   // Nothing on the board keeps time while it is switched off, so for a moment after power-up B on the home screen sets the clock.
-  bool canFixTime() const { return fixTime && mode == MAIN && sel == 8 && core.alive(); }
+  bool canFixTime() const { return fixTime && !netBusy() && mode == MAIN && sel == 8 && core.alive(); }
   // Games and scenes need smooth frames; everything else redraws twice a second.
   bool fast() const { return (mode >= GUESS && mode <= HILO) || mode == SCENE || mode == VISIT || mode == MET || mode == NEWS || mode == RINGING; }
 
   void minute() {
     pet::Call before = core.call(); bool wasHome = core.alive();
     core.minute(); home.minute();
+    if (sinceNet < NET_GAP) sinceNet++; else if (netSaved && core.p.clock == NET_AT && wish == W_NONE && !netPage()) askNet(true);
     if (++sinceSave >= SAVE_EVERY) { sinceSave = 0; dirty = true; }
     if (core.p.form != lastForm) { lastForm = core.p.form; tune = T_GROW; dirty = true; if (core.p.stage == pet::S_BABY) { home.w.birthM = home.w.month; home.w.birthD = home.w.day; } home.grew(lastForm); }
     if (wasHome && !core.alive()) { tune = T_BYE; dirty = true; home.left(core.p.gone == pet::EXPLORER); mode = LEFT_HOME; wantVisit = false; home.focusLeft = 0; }
@@ -61,6 +69,19 @@ class App {
     if (w.year != year || w.month != month || w.day != day) home.midnight();
     w.year = year; w.month = month; w.day = day; core.p.clock = minutes; w.setupLeft = 0; fixTime = false; dirty = true;
   }
+  void askNet(bool night = false) { wish = W_TIME; sinceNet = 0; nightly = night; }
+  // The time from the internet. False: left alone, because the pet is only a little ahead and has already begun the new day.
+  bool netTime(int year, int month, int day, int minutes) {
+    world::World& w = home.w; pet::Pet& p = core.p; if (year < 2026 || year > 2099 || month < 1 || month > 12 || day < 1 || day > world::monthDays(year, month) || minutes < 0 || minutes >= 1440) return false;
+    uint32_t was = home.date(), is = year * 512u + month * 32 + day; bool eve = day < world::monthDays(year, month) ? is + 1 == was : w.day == 1 && (month < 12 ? w.year == year && w.month == month + 1 : w.year == year + 1 && w.month == 1);
+    if (eve && minutes >= 1410 && p.clock < 30) return false;
+    // At night an alarm still rings if it was in the hour that a clock change skips, or in the few minutes the pet was behind.
+    int skipped = minutes - p.clock, till = w.alarmAt - p.clock; if (nightly && is == was && skipped <= 70 && w.alarmOn && till > 0 && till <= skipped) home.alarmRinging = true;
+    w.year = year; w.month = month; w.day = day; p.clock = minutes; w.setupLeft = 0; if (is > was) home.newDay();
+    if (mode == SET_CLOCK || mode == SET_DATE) { go(after); note("Clock set by WiFi", true); }
+    setup = fixTime = false; clockSet = dirty = true; return true;
+  }
+  void netMissed(uint32_t now) { if (fixTime) fixUntil = now + FIX_TIME_MS; }   // no time from the internet, so B may set the clock after all
   void steps(uint32_t n) { home.walked(n); }
 
   void met(const visit::Hello& h) {   // main.cpp heard another pet
@@ -81,7 +102,7 @@ class App {
   void update(Keys k, uint32_t now) {
     now_ = now;
     if (k.any()) lastKey = now;
-    if (fixTime && now > FIX_TIME_MS) fixTime = false;
+    if (fixTime && now > fixUntil && !netBusy()) fixTime = false;
     pet::Pet& p = core.p; world::World& w = home.w;
     bool playing = mode >= GUESS && mode <= HILO;
     if (home.alarmRinging && !playing) { home.alarmRinging = false; mode = RINGING; t0 = now; ringAt = 0; }
@@ -187,9 +208,10 @@ class App {
         if (k.a || k.b) item = 0;
         break;
       case SETTINGS:
-        if (k.a) item = (item + 1) % 5;
+        if (k.a) item = (item + 1) % (hasNet ? 6 : 5);
         if (k.c) { go(PLACES); dirty = true; }
         if (k.b) {
+          if (item == 5) { go(NET); break; }
           if (item == 0) { go(SET_CLOCK); after = SETTINGS; }
           else if (item == 1) { askDate(); after = SETTINGS; }
           else if (item == 2) p.relaxed ^= 1;
@@ -213,6 +235,14 @@ class App {
       case RINGING:
         if (k.any() || now - t0 > 60000) { go(MAIN); break; }
         if (now - ringAt > 1500) { ringAt = now; tune = T_ALARM; }
+        break;
+      case NET:                                                          // item 1 = "forget it?"
+        if (netPage()) { if (k.c) backToSettings(); break; }             // main_colour.cpp closes the page when its screen is left
+        if (item) { if (k.b) { wish = W_FORGET; tune = T_OK; } if (k.any()) item = 0; break; }
+        if (k.c) backToSettings();
+        else if (netBusy() || wish != W_NONE) break;
+        else if (k.b) { if (netSaved) askNet(); else wish = W_SETUP; tune = T_CLICK; }
+        else if (k.a && netSaved) item = 1;
         break;
       case LEFT_HOME:
         if (k.b) { core.hatchNew(p.rng ^ now, p.clock); lastForm = p.form; dirty = true; go(MAIN); tune = T_GROW; }
@@ -330,10 +360,10 @@ class App {
   static constexpr int PLACE_COUNT = 11;
   static constexpr Place PLACE[PLACE_COUNT] = {{"Today's tasks", TODAY}, {"Garden", GARDEN}, {"Shop", SHOP}, {"Wardrobe", WARDROBE}, {"Rooms", DECOR}, {"Album", ALBUM}, {"Badges", BADGE_LIST}, {"Family tree", FAMILY}, {"Focus timer", FOCUS}, {"Alarm clock", ALARM}, {"Settings", SETTINGS}};
   static constexpr const char* GAME[world::GAME_COUNT] = {"Which way?", "Hop!", "Fruit catch", "Echo", "Stop the star", "Higher, lower"};
-  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, picking = false, courting = false, family = false, loved = false;
+  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false;
   uint8_t sel = 8, item = 0, round = 0, wins = 0, step = 0, dirSaid = 0, dirPet = 0, lastForm = 0, seed = 0, newsBadge = 0, giving = 255;
   int8_t gift = -1, eating = -1; uint8_t rows[32]; int won = 0;
-  uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; uint32_t dateWas = 0; int sinceSave = 0; char noteText[28] = "";
+  uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; uint32_t dateWas = 0; int sinceSave = 0, sinceNet = 0; uint32_t fixUntil = FIX_TIME_MS; char noteText[28] = "";
   visit::Hello guest{}; bool cheered = false;
   float hy = 0, hv = 0, ox = 0, speed = 0; uint32_t gameT = 0; int score = 0;                           // hop
   float fx[2] = {0}, fy[2] = {0}; uint8_t lane = 1, kind[2] = {0}, missed = 0;                            // catch
@@ -343,6 +373,7 @@ class App {
   void askTime() { go(SET_CLOCK); setup = true; }                         // the clock, then the date
   void askDate() { go(SET_DATE); dateWas = home.date(); if (!home.w.setupLeft) item = 2; }   // later on it is mostly the day that is wrong
   void go(Mode m) { mode = m; item = 0; picking = false; noteUntil = 0; if (m == MAIN) sel = 8; }
+  void backToSettings() { go(SETTINGS); item = 5; }
   void note(const char* s, bool ok) { strncpy(noteText, s, 23); noteText[23] = 0; noteUntil = now_ + 1500; if (!noteUntil) noteUntil = 1; tune = ok ? T_OK : T_NO; dirty = dirty || ok; }
   void scene(What w) {
     mode = SCENE; what = w; t0 = now_; dirty = true; noteUntil = 0;

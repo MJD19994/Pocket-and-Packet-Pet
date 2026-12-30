@@ -93,9 +93,9 @@ class ColourApp : public App {
         foot(c, "hour", "+ 5 min", item ? "back" : "on/off"); break;
       case FAMILY: drawFamily(c); break;
       case SETTINGS: {
-        title(c, "Settings", 0x7F879C); const char* v[5] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter"}; const char* r[5] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off"};
-        for (int i = 0; i < 5; i++) line(c, i, 5, v[i], r[i], 304);
-        c.centre(130, item == 2 ? "Classic: answer in 20 min" : item == 4 ? "Freezes time for a holiday" : "", DIM); foot(c, "next", "ok", "back"); break;
+        int n = hasNet ? 6 : 5; title(c, "Settings", 0x7F879C); const char* v[6] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter", "WiFi time"}; const char* r[6] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off", netSaved ? "on" : "off"};
+        for (int i = 0; i < n; i++) line(c, i, n, v[i], r[i], 304);
+        c.right(312, 6, item == 2 ? p.relaxed ? "answer in 1 hour" : "answer in 20 min" : item == 4 ? "for a holiday" : item == 5 ? "optional" : "", CREAM); foot(c, "next", "ok", "back"); break;
       }
       case SCENE: drawScene(c, tick); break;
       case VISIT_MENU: title(c, "Visit", 0xE96A92); line(c, 0, 2, "Say hello", "", 180); line(c, 1, 2, "Egg for two", "", 180); c.centre(100, item ? "Two adults only" : "Hold two pets", DIM, 2, 96); c.centre(118, item ? "" : "close together", DIM, 2, 96); pet(c, 194, 24, critter::IDLE, tick, 3); foot(c, "next", "ok", "back"); break;
@@ -108,6 +108,7 @@ class ColourApp : public App {
         c.centre(8, "New badge!", CREAM, 3); int pop = now_ - t0 < 300 ? 4 : 8; art(c, 160 - 9 * pop / 2, 78 - 9 * pop / 2, colour::STAR, 9, pop); c.centre(124, world::BADGE[newsBadge % world::BADGES], SUN); c.centre(148, "+5 coins", CREAM); break;
       }
       case RINGING: { room(c, w.room, tick); int hop = (now_ / 200 & 1) * 6; floorPet(c, 100, critter::HAPPY, now_ / 200, hop); snprintf(s, 16, "%02d:%02d", p.clock / 60, p.clock % 60); c.card(4, 4, 92, 32, 10, DARK, 24); c.text(7, 9, s, SUN, 3); art(c, 262, 20 + hop, colour::BELL, 9, 5); pill(c, 150, "Any button to stop", CREAM); break; }
+      case NET: drawNet(c); break;
       case LEFT_HOME: {
         bool good = p.gone == pet::EXPLORER; c.fade(0, 0, 320, 170, rgb(0xFF9E7A), rgb(0xFFE0A0)); c.disc(270, 118, 26, rgb(0xFFF4C0)); hills(c, 118, 0x6CA86A, 0x4C8C5C); c.card(12, 8, 214, 124, 10, rgb(0xFFF8E6)); c.frame(18, 14, 202, 112, rgb(0xE8C890));
         static const char* const A[5] = {"Off to see", "the world!", "Thank you", "for all of it.", ""}, *const B[5] = {"I have gone to", "find someone", "with more time.", "No hard", "feelings."};
@@ -248,9 +249,29 @@ class ColourApp : public App {
     else {
       snprintf(s, 8, "%02d:%02d", p.clock / 60, p.clock % 60); pill(c, 3, s, CREAM); int n = 0; { char q[8]; n = snprintf(q, 8, "%d", w.coins) * 12 + 28; } c.card(274 - n, 3, n, 19, 9, DARK, 24); purse(c, 267, 6, SUN);
     }
-    if (sel < 8) pill(c, 149, N[sel], SUN); else if (home.focusLeft) { snprintf(s, 24, "focus %d min", home.focusLeft); pill(c, 149, s, CREAM); } else if (canFixTime()) pill(c, 149, "B = fix the clock", CREAM);
+    if (sel < 8) pill(c, 149, N[sel], SUN); else if (home.focusLeft) { snprintf(s, 24, "focus %d min", home.focusLeft); pill(c, 149, s, CREAM); } else if (netBusy()) pill(c, 149, "Getting the time", CREAM); else if (canFixTime()) pill(c, 149, "B = fix the clock", CREAM);
     if (core.call() != pet::NONE) { if (tick & 1) art(c, 48, 3, colour::BELL, 9, 3); }
     else { bool ripe = false, dry = false; for (const world::Plot& q : w.plot) { ripe |= home.ripe(q); dry |= q.crop && !home.ripe(q) && !q.water; } if (ripe) food(c, 48, 2, 0, 2); else if (dry) art(c, 50, 4, colour::DROP, 8, 2); }
+  }
+
+  void drawNet(Paint& c) {
+    title(c, "WiFi time", 0x4FA3E8); char s[40];
+    if (net == N_LOOKING) { c.centre(76, "Looking for networks...", CREAM); foot(c, nullptr, nullptr, "cancel"); return; }
+    if (net == N_PAGE) {
+      c.centre(33, "On your phone, join", CREAM); c.card(20, 51, 280, 70, 12, PANEL); c.centre(58, pageName, SUN, 3); c.text(34, 97, "Password", DIM); c.right(290, 94, pagePass, SUN, strlen(pagePass) > 10 ? 1 : 2);
+      c.centre(128, "Then open 192.168.4.1", CREAM); foot(c, nullptr, nullptr, "cancel"); return;
+    }
+    const char* t[3] = {"It sets its own clock", "when you switch it on,", "and once a night."};
+    if (!netSaved) { c.centre(34, "Optional. With your WiFi:", SUN); for (int i = 0; i < 3; i++) c.centre(62 + i * 20, t[i], CREAM); c.centre(126, "Then WiFi goes off again", DIM); foot(c, nullptr, "set up", "back"); return; }
+    int n = 0; for (const char* q = netName; *q && n < 22; q++) if ((*q & 0xC0) != 0x80) s[n++] = *q >= 32 && *q < 127 ? *q : '?';      // one ? for each letter the little font lacks
+    s[n] = 0; c.card(10, 32, 300, 26, 9, PANEL); c.centre(38, s, SUN);
+    if (item) { c.centre(78, "Forget this network?", CREAM); c.centre(100, "Then you set the clock", DIM); foot(c, nullptr, "forget", "keep"); return; }
+    char at[24]; snprintf(at, sizeof at, "It is %02d:%02d", core.p.clock / 60, core.p.clock % 60);
+    if (net == N_JOINING) { t[0] = "Joining your WiFi..."; t[1] = t[2] = ""; } if (net == N_ASKING) { t[0] = "Asking for the time..."; t[1] = t[2] = ""; }
+    if (net == N_SET) { t[0] = "The clock is set."; t[1] = at; t[2] = "WiFi is off again."; } if (net == N_FAR) { t[0] = "Can't find this WiFi."; t[1] = "Too far away, or it has"; t[2] = "no 2.4 GHz."; }
+    if (net == N_REFUSED) { t[0] = "Could not join."; t[1] = "Wrong password? Forget it"; t[2] = "and set it up again."; } if (net == N_SILENT) { t[0] = "It joined, but no time"; t[1] = "came. Does this WiFi"; t[2] = "have internet?"; }
+    for (int i = 0; i < 3; i++) c.centre(72 + i * 22, t[i], net == N_SET && !i ? GREEN : CREAM);
+    if (netBusy()) foot(c, nullptr, nullptr, "back"); else foot(c, "forget", "set now", "back");
   }
 
   void drawStats(Paint& c, uint32_t tick) {

@@ -108,7 +108,7 @@ int main() {
       a.tune = App::T_NONE;
     }
   }
-  CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (!modes[i]) printf("mode %d never reached\n", i); CHECK(modes[i] > 0); }
+  CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (i == App::NET) { CHECK(!modes[i]); continue; } if (!modes[i]) printf("mode %d never reached\n", i); CHECK(modes[i] > 0); }   // NET is only in the colour build
 
   { // Switched off and on again. The clock is asked for once, at the first setup, and never again.
     Keys A, B, C, none; A.a = B.b = C.c = true; uint32_t t = 1000;
@@ -145,6 +145,25 @@ int main() {
     Pet q = b.core.p; uint32_t d = b.home.date(); b.stoodStill(2 * 1440 + 30); CHECK(b.core.p.clock == (q.clock + 30) % 1440 && b.core.p.age == q.age && b.core.p.hunger == q.hunger && b.home.date() > d);
     // A backup brings the pet back but not its old clock.
     Pet op = b.core.p; op.clock = 5; op.age = 77; world::World ow = b.home.w; ow.year = 2026; ow.coins = 1234; int was = b.core.p.clock; b.restore(op, ow); CHECK(b.core.p.clock == was && b.core.p.age == 77 && b.home.w.year == 2027 && b.home.w.coins == 1234);
+    { // WiFi time. Nothing happens unless it was set up, and what it does to the pet is no more than setting the clock by hand.
+      static App a; a = App(); a.begin(true, false, 5); a.home.fresh(5); a.core.hatchNew(5, 0); a.home.w.setupLeft = 0; a.hasNet = true; world::World& w = a.home.w; Pet& p = a.core.p; auto at = [&](int y, int m, int d, int c) { w.year = y; w.month = m; w.day = d; p.clock = c; };
+      for (int i = 0; i < 3 * 1440; i++) { a.minute(); CHECK(a.wish == App::W_NONE); }
+      a.netSaved = true; int asked = 0; for (int i = 0; i < 5 * 1440; i++) { a.minute(); if (a.wish == App::W_TIME) { CHECK(p.clock == App::NET_AT); asked++; a.wish = App::W_NONE; } } CHECK(asked == 5);
+      p.clock = App::NET_AT - 1; a.minute(); CHECK(a.wish == App::W_TIME); a.wish = App::W_NONE; CHECK(a.netTime(w.year, w.month, w.day, App::NET_AT - 60)); for (int i = 0; i < 120; i++) { a.minute(); CHECK(a.wish == App::W_NONE); }      // the clock went back: not twice
+      // Months later: one new day, with the right date's present, and the pet is as old and as hungry as before.
+      at(2026, 12, 20, 600); w.dayDone = 1; w.streak = 3; w.steps = 50; int cake = w.pantry[6]; Pet q = p; CHECK(a.netTime(2027, 2, 14, 700)); CHECK(w.year == 2027 && w.month == 2 && w.day == 14 && p.clock == 700 && w.streak == 4 && !w.steps && w.pantry[6] == cake + 1 && a.clockSet); q.clock = 700; CHECK(!memcmp(&p, &q, sizeof p));
+      w.dayDone = 1; CHECK(a.netTime(2027, 2, 14, 800) && w.dayDone && w.streak == 4);                                     // the same day goes on
+      CHECK(a.netTime(2027, 2, 10, 800) && w.day == 10 && w.dayDone && w.streak == 4);                                     // the date was wrong: no day is lost or won
+      // A few minutes ahead at midnight: the new day has begun, so it is left alone. Checked at the end of a day, a month and a year.
+      int night[3][6] = {{2027, 5, 6, 2027, 5, 7}, {2028, 2, 29, 2028, 3, 1}, {2027, 12, 31, 2028, 1, 1}}; for (auto& n : night) { at(n[3], n[4], n[5], 3); CHECK(!a.netTime(n[0], n[1], n[2], 1438) && w.day == n[5] && p.clock == 3); at(n[3], n[4], n[5], 300); CHECK(a.netTime(n[0], n[1], n[2], 1438) && w.day == n[2] && p.clock == 1438); }
+      CHECK(!a.netTime(2025, 1, 1, 0) && !a.netTime(2027, 2, 29, 0) && !a.netTime(2027, 1, 1, 1440) && !a.netTime(2027, 13, 1, 0));
+      // An alarm inside the hour that summer time skips.
+      at(2027, 3, 14, 250); w.alarmOn = 1; w.alarmAt = 300; a.home.alarmRinging = false; a.askNet(true); a.netTime(2027, 3, 14, 310); CHECK(a.home.alarmRinging);
+      at(2027, 3, 14, 250); a.home.alarmRinging = false; a.askNet(); a.netTime(2027, 3, 14, 310); CHECK(!a.home.alarmRinging); w.alarmOn = 0; a.wish = App::W_NONE;
+      // At power-up: while it asks, B does its normal job. If no time comes, B may set the clock for another 20 seconds.
+      p.gone = HOME; p.sick = p.poop = 0; p.hunger = p.happy = 4; a.dirty = true; keep(a); static App b; boot(b); b.hasNet = b.netSaved = true; CHECK(b.canFixTime()); b.askNet(); b.wish = App::W_NONE; b.net = App::N_JOINING; CHECK(!b.canFixTime()); b.update(none, 25000); b.net = App::N_FAR; b.netMissed(25000); CHECK(b.canFixTime()); b.update(none, 44000); CHECK(b.canFixTime()); b.update(none, 45001); CHECK(!b.canFixTime());
+      // The time arrives while the clock is being set by hand.
+      boot(b); b.update(B, t += 100); CHECK(b.mode == App::SET_CLOCK); b.netTime(2027, 6, 1, 500); CHECK(b.mode == App::MAIN && b.core.p.clock == 500 && !b.canFixTime()); }
     puts("3000 power cuts: same pet, same clock"); }
 
   // Rubbish from the radio must be refused.

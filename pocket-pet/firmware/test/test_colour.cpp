@@ -9,6 +9,7 @@ static long checks = 0, bad = 0;
 #define CHECK(x) do { checks++; if (!(x)) { bad++; if (bad < 20) printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
 static struct { uint32_t before[64]; Paint c; uint32_t after[64]; } safe;
 static bool fenced() { for (int i = 0; i < 64; i++) if (safe.before[i] != 0xFEEDFACE || safe.after[i] != 0xFEEDFACE) return false; return true; }
+static bool modesNet(const App& a) { return a.mode == App::NET || a.net != App::N_IDLE; }
 
 int main(int argc, char** argv) {
   const long STEPS = argc > 1 ? atol(argv[1]) : 40000;
@@ -17,7 +18,7 @@ int main(int argc, char** argv) {
   const int MODES = App::LEFT_HOME + 1; long modes[MODES] = {0}, stuck = 0, pictures = 0, alone = 0;
   for (int run = FIRST; run < LAST; run++) {
     srand(run + 1);
-    static ColourApp a; a = ColourApp(); a.begin(false, run & 1, run * 977 + 1); a.hasSteps = run & 2; uint32_t now = run == 5 ? 0xFFFFFFFFu - 2000000u : 1000, nextMin = now + 60000; if (run > 5) { a.home.w.coins = 3000; a.home.w.alarmOn = 1; } if (run > 8) { a.home.w.hats = 0x1FF; a.home.w.rooms = 63; a.home.w.room = run - 7; }
+    static ColourApp a; a = ColourApp(); a.begin(false, run & 1, run * 977 + 1); a.hasSteps = run & 2; a.hasNet = run % 4 != 1; long asked = 0; uint32_t now = run == 5 ? 0xFFFFFFFFu - 2000000u : 1000, nextMin = now + 60000; if (run > 5) { a.home.w.coins = 3000; a.home.w.alarmOn = 1; } if (run > 8) { a.home.w.hats = 0x1FF; a.home.w.rooms = 63; a.home.w.room = run - 7; }
     if (run % 6 == 5) { while (a.mode != App::LEFT_HOME && a.core.p.age < 60000) a.minute(); CHECK(a.mode == App::LEFT_HOME); }   // left alone until it packs its bags
     int last = -1; long since = 0;
     for (long i = 0; i < STEPS; i++) {
@@ -30,8 +31,18 @@ int main(int argc, char** argv) {
       }
       if (rand() % 900 == 0) { int m = a.mode; a.leftAlone(); alone++; CHECK(!a.wantVisit); CHECK(a.mode == App::MAIN || a.mode == m); CHECK(!a.fast() || a.mode == App::RINGING); }
       if (a.wantVisit && rand() % 200 == 0) { visit::Hello h; a.portrait(h); h.kind = rand() & 1; if (rand() & 1) for (uint8_t& b : h.pic) b = rand(); if (rand() & 1) strcpy(h.name, "Oracle"); visit::seal(h); visit::Hello o; CHECK(visit::open((uint8_t*)&h, sizeof h, o)); a.met(o); }
+      // WiFi time: stands in for wifi_time.h, with every ending it can have.
+      if (a.wish == App::W_SETUP) { CHECK(a.hasNet && !a.netSaved); a.wish = App::W_NONE; a.net = App::N_LOOKING; strcpy(a.pageName, "PocketPet-AB12"); strcpy(a.pagePass, "abcdefghjk"); }
+      else if (a.wish == App::W_FORGET) { CHECK(a.netSaved); a.wish = App::W_NONE; a.netSaved = false; a.net = App::N_IDLE; }
+      else if (a.wish == App::W_TIME) { CHECK(a.hasNet && a.netSaved); a.wish = App::W_NONE; a.net = App::N_JOINING; asked++; }
+      else if (a.netPage() && a.mode != App::NET) a.net = App::N_IDLE;
+      else if (a.net == App::N_LOOKING) a.net = App::N_PAGE;
+      else if (a.net == App::N_PAGE && rand() % 8 == 0) { a.netSaved = true; for (int q = 0; q < 32; q++) a.netName[q] = 1 + rand() % 255; a.askNet(); a.net = App::N_IDLE; }
+      else if (a.net == App::N_JOINING && rand() % 8 == 0) { a.net = rand() % 3 ? App::N_ASKING : rand() & 1 ? App::N_FAR : App::N_REFUSED; if (!a.netBusy()) a.netMissed(now); }
+      else if (a.net == App::N_ASKING && rand() % 8 == 0) { a.net = rand() % 4 ? App::N_SET : App::N_SILENT; if (a.net == App::N_SET) a.netTime(a.home.w.year, a.home.w.month, a.home.w.day, (a.core.p.clock + rand() % 90) % 1440); }
       a.tune = App::T_NONE;
     }
+    CHECK(a.hasNet || (!asked && !a.netSaved && !modesNet(a)));
   }
   CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (!modes[i]) printf("mode %d never reached\n", i); if (LAST - FIRST == 12) CHECK(modes[i] > 0); }   // a share of the runs need not see every screen
 

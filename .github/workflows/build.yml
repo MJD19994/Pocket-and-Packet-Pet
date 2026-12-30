@@ -16,6 +16,11 @@ jobs:
       - name: Pocket Pet color screens
         working-directory: pocket-pet/firmware/test
         run: g++ -std=c++17 -O2 -I../src -I../../../shared test_colour.cpp -o t && ./t | tee log && grep -q ', 0 failed' log
+      - name: Pocket Pet time zones
+        working-directory: pocket-pet/firmware/test
+        run: |
+          set -o pipefail
+          g++ -std=c++17 -O2 -I../src test_zone.cpp -o z && node test_zone.mjs | ./z | tee log && grep -q ', 0 failed' log
       - name: Packet Pet logic
         working-directory: packet-pet/firmware/test
         run: g++ -std=c++17 -O2 -I../src -I../../../shared test_logic.cpp -o t && ./t | tee log && grep -q ', 0 failed' log
@@ -23,7 +28,7 @@ jobs:
         working-directory: packet-pet/firmware/test
         run: |
           sudo apt-get update && sudo apt-get install -y libmbedtls-dev
-          g++ -std=c++17 -O2 -I../src test_vault.cpp -lmbedcrypto -o v && ./v | tee log && grep -q ', 0 failed' log
+          g++ -std=c++17 -O2 -I../../../shared test_vault.cpp -lmbedcrypto -o v && ./v | tee log && grep -q ', 0 failed' log
   build:
     runs-on: ubuntu-latest
     strategy:

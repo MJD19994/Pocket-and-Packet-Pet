@@ -16,6 +16,8 @@ static ScreenColour lcd;
 static Preferences prefs;
 
 #include "common.h"
+#include "wifi_time.h"
+static WifiTime wifi;
 
 // ---- the board's own two buttons: tap BOOT = A, hold BOOT = C, the other one = B ----
 struct BoardButtons {
@@ -78,6 +80,7 @@ void setup() {
   app.begin(old, timeKnown, esp_random());
   if (old) app.catchUp(prefs.getUChar("since", 0));           // carry on from where it was switched off
   if (timeKnown) app.setTime(t.year, t.month, t.day, t.minutes);
+  wifi.begin(); if (app.netSaved && !app.home.w.setupLeft) app.askNet();       // only if it was set up in Settings
   bool ok = lcd.on(); draw(millis()); lcd.setBrightness(LIGHT_FULL); glow = FULL;
   Serial.printf("Pocket Pet: %s, screen %s, battery %.2f V, step counter %s, clock chip %s\n", old ? "welcome back" : "a new egg", ok ? "ok" : "FAILED", batteryVolts(), app.hasSteps ? "yes" : "no", app.hasClock ? "yes" : "no");
 }
@@ -91,7 +94,7 @@ void loop() {
     float v = batteryVolts(); bool charging = usb || v > 4.3f;  // on USB this pin does not show the battery's own voltage
     app.batteryPct = v > 2.5f && !charging ? percent(v) : -1;
     app.lowBattery = v > 2.5f && v < BAT_LOW_V && !charging;
-    if (v > 2.5f && v < BAT_STOP_V && !charging && !radioOn) chargeMe();
+    if (v > 2.5f && v < BAT_STOP_V && !charging && !radioOn && !wifi.on()) chargeMe();
   }
   while ((int32_t)(now - minuteAt) >= 0) { minuteAt += 60000; app.minute(); minutes++; }
   if (minutes) {                                              // once a minute: steps, and hourly a look at the clock chip
@@ -112,12 +115,14 @@ void loop() {
   if (held || k.any()) { if (glow != FULL) swallow = true; touched = now; }
   if (swallow) { k = Keys(); if (!held) swallow = false; }    // the press that wakes the screen does nothing else
   app.update(k, now);
+  if (app.wantVisit) wifi.pause();                            // a visit needs the radio for itself
   visitLoop(now);
+  if (!radioOn && wifi.loop(now)) minuteAt = now + 60000 - wifi.seconds * 1000;
 
   if ((int32_t)(showUntil - now) < 0) showUntil = now;        // so that neither goes stale after weeks untouched
   if (now - touched > OFF_AFTER_S * 1000) touched = now - OFF_AFTER_S * 1000;
   if (app.tune != App::T_NONE && glow != FULL) showUntil = now + CALL_SHOW_S * 1000;
-  bool wanted = (int32_t)(showUntil - now) > 0 || radioOn || app.wantVisit || app.mode == App::RINGING || app.mode == App::SCENE;
+  bool wanted = (int32_t)(showUntil - now) > 0 || radioOn || app.wantVisit || app.mode == App::RINGING || app.mode == App::SCENE || (app.mode == App::NET && wifi.on());
   uint32_t idle = (now - touched) / 1000;
   setGlow(wanted || idle < DIM_AFTER_S ? FULL : idle < OFF_AFTER_S ? DIM : OFF, now);
   if (glow != OFF && now - drawnAt >= (app.fast() ? 33u : 66u)) { drawnAt = now; draw(now); }
@@ -125,6 +130,6 @@ void loop() {
   if (app.dirty) { app.dirty = false; save(); }
   keepMinutes(app.unsaved());
 
-  if (glow == OFF && !usb && !held && !radioOn) { now = millis(); int32_t left = minuteAt - now; if (left > 0) nap(left + 2); }
+  if (glow == OFF && !usb && !held && !radioOn && !wifi.on()) { now = millis(); int32_t left = minuteAt - now; if (left > 0) nap(left + 2); }
   else delay(4);
 }

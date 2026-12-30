@@ -42,7 +42,7 @@ There is no deauth, jamming, password capture, cracking or keystroke injection c
 | Mode | What it does | Sends anything? |
 |---|---|---|
 | **Scout** | Lists nearby 2.4 GHz networks and warns about open, WEP, WPS and missing PMF | No, it only listens |
-| **Guard** | Joins your WiFi and watches for the alerts below | Normal WiFi, a look at who is on your network every 5 minutes, or sooner when something new joins, and phone alerts if you set them up |
+| **Guard** | Joins your WiFi and watches for the alerts below | Normal WiFi, a look at who is on your network every 5 minutes, or sooner when something new joins, and phone alerts if you set them up, and once a day a look at this project's website for a new version (you can turn that off) |
 | **Checkup** | Finds devices on your own network, tries 15 risky services, gives a grade and what to fix, and remembers past results | Yes, on your own network |
 | **Dojo** | Quiz with 12 kinds of question, daily ten, bit trainer, and Firewall, a game of allow or block | No |
 | **Toolbox** | Tag watch, channel meter, my devices, alert log, passphrase maker, find a signal, Fix-it page | Only what the tool needs |
@@ -168,6 +168,13 @@ The pioarduino IDE extension is an alternative, but do not install both.
 2. Join that network from a phone and open http://192.168.4.1.
 3. Tap your network in the list. If it is missing, use **Scan again** or **Type the name**. WEP, WPA and work-login networks are shown but cannot be picked.
 4. Enter its password and, if you want phone alerts, a web address. Tap **Save** and the pet restarts.
+
+**Update.** There are two ways. Both keep your pet and WiFi.
+
+- **USB:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer. This works for every version of the pet.
+- **WiFi (LilyGO only, optional):** open **Me > Settings > Update** and press **B** to look for a new version. If there is one, press **B** again to install it.
+
+While it is on Guard, the pet also looks for a new version once a day and tells you if there is one. **A** on that page turns this off. If a new version does not start, the old one comes back.
 
 **Good to know**
 

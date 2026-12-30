@@ -132,6 +132,15 @@ Away from home it carries on from where its clock stopped, and **B** on the home
 
 Your WiFi password is saved encrypted on the pet. Use **Forget** to delete it before you give the pet away. Pocket Pet Lite does not have WiFi time.
 
+## Update
+
+There are two ways. Both keep your pet.
+
+- **USB:** open the [web flasher](https://mjd19994.github.io/Pocket-and-Packet-Pet/) in Chrome or Edge on a computer. This works for every version of the pet.
+- **WiFi (LilyGO only, optional):** open **Settings > Update** and press **B** to look for a new version. If there is one, press **B** again to install it. It uses the WiFi you saved under WiFi time.
+
+The pet never looks for updates by itself. If a new version does not start, the old one comes back.
+
 # Pocket Pet Lite (black and white)
 
 ![screens](docs/screens.png)

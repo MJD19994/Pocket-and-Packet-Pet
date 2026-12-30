@@ -22,6 +22,7 @@ constexpr int WAKE = 8 * 60;                              // gets up at 08:00
 constexpr int VISIT_GAP_MIN = 60;                         // a visit cheers it up once an hour
 constexpr int COURT_GAP_MIN = 24 * 60;                    // one egg together a day at most
 constexpr int ELDER_DAYS = 4;                             // the last days, with a beard
+constexpr int HEAD_START = 10;                            // of that much, from each parent that had the hobby
 constexpr int SKILL_MIN = 30;                             // this much of a hobby can decide what it becomes
 
 enum Stage : uint8_t { S_EGG, S_BABY, S_CHILD, S_TEEN, S_ADULT };
@@ -87,14 +88,23 @@ class Core {
     bool pair = had && old.hasMate, mixed = pair && old.mateKind == 1;
     p.g = had ? child(old.g, pair && !mixed ? old.mate : old.g) : wild();
     if (mixed) p.g.keep = critter::AERIALS;                             // a Packet Pet's young ones are Packet Pets, and yours are Pocket Pets: each has something of the other
-    if (had) { p.parentA = old.form; p.parentB = pair ? old.mateForm : 0; }
+    if (had) { p.parentA = old.form; p.parentB = pair ? old.mateForm : 0; raised(p.parentA); raised(p.parentB); }
     p.favourite = rnd(8); p.hated = (p.favourite + 1 + rnd(7)) % 8;
   }
-  critter::Genes wild() { critter::Genes g{}; g.coat = rnd(critter::COATS - 1); g.tail = rnd(critter::TAILS); g.cheek = rnd(critter::CHEEKS); g.brow = rnd(critter::BROWS); return g; }
+  // A young one starts with a little of what its parents were good at, so it is easier to raise to be like them.
+  void raised(uint8_t f) {
+    using namespace critter; auto good = [&](Skill s) { p.skill[s] += HEAD_START; };
+    if (f == PIPWING || f == NESTBACK) good(FIT);
+    if (f == MOSSBACK || f == NESTBACK) good(GREEN);
+    if (f == KITTLE || f == LOPPET) good(SOCIAL);
+    if (f == SOOTLE || f == DUSKBUD) good(OWL);
+    if ((f == FERNLING || f == DUSKBUD) && p.manners < 2) p.manners++;
+  }
+  critter::Genes wild() { critter::Genes g{}; g.coat = rnd(critter::COATS - 1); g.tail = rnd(critter::TAILS); g.cheek = rnd(critter::CHEEKS); g.brow = rnd(critter::BROWS); if (!rnd(6)) g.ears = 1 + rnd(critter::EARS - 1); if (!rnd(6)) g.horns = 1 + rnd(critter::HORNS - 1); if (!rnd(6)) g.wings = 1 + rnd(critter::WINGS - 1); if (!rnd(4)) g.hue = 1 + rnd(critter::HUES - 1); return g; }
   // Each trait comes from one parent or the other; about one in twelve is a surprise, and one egg in fifty is starry.
   critter::Genes child(const critter::Genes& a, const critter::Genes& b) {
     critter::Genes w = wild(), g{}; auto pick = [&](uint8_t x, uint8_t y, uint8_t z) { return rnd(12) == 0 ? z : rnd(2) ? x : y; };
-    g.coat = pick(a.coat, b.coat, w.coat); g.tail = pick(a.tail, b.tail, w.tail); g.cheek = pick(a.cheek, b.cheek, w.cheek); g.brow = pick(a.brow, b.brow, w.brow);
+    g.coat = pick(a.coat, b.coat, w.coat); g.tail = pick(a.tail, b.tail, w.tail); g.cheek = pick(a.cheek, b.cheek, w.cheek); g.brow = pick(a.brow, b.brow, w.brow); g.ears = pick(a.ears, b.ears, w.ears); g.horns = pick(a.horns, b.horns, w.horns); g.wings = pick(a.wings, b.wings, w.wings); g.hue = pick(a.hue, b.hue, w.hue);
     if (a.keep || b.keep) g.keep = rnd(2) ? a.keep : b.keep;
     if (rnd(50) == 0) g.coat = critter::COATS - 1;
     return g;
@@ -221,6 +231,8 @@ class Core {
       int top = 0; for (int i = 1; i < SKILLS; i++) if (p.skill[i] > p.skill[top]) top = i;
       static const uint8_t H[SKILLS] = {PIPWING, MOSSBACK, KITTLE, SOOTLE};
       if (p.mistakes <= 7 && p.skill[top] >= SKILL_MIN) f = H[top];     // a hobby beats good behaviour
+      // Some pairs can have a kind of their own. It is sure if you raise it the way one of its parents was raised, and a one in three chance if not.
+      uint8_t h = hybridOf(p.parentA, p.parentB); if (h && (p.parentA == p.parentB || f == p.parentA || f == p.parentB || rnd(3) == 0)) f = h;
       become(S_ADULT, f);
     } else if (p.stage == S_ADULT) {
       if (days() >= life() && p.clock >= 10 * 60 && p.clock < 20 * 60) p.gone = EXPLORER;   // grown up, off to see the world

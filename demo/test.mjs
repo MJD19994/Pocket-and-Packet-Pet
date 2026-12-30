@@ -47,7 +47,7 @@ const check = (what, ok) => { checks++; if (!ok) { bad++; console.log("FAILED:",
   const m = await need("./dist/site/pocket.js")(), screen = () => m.UTF8ToString(m._screen()), name = () => m.UTF8ToString(m._petName());
   const wait = (ms) => { for (let t = 0; t < ms; t += 40) m._frame(40); }, tap = (i) => { m._button(i, 1); m._frame(40); m._button(i, 0); wait(300); };
   m._start(2026, 12, 28); wait(200); check("starts as an egg", screen() === "EGG"); m._skip(5); wait(200); check("it hatches", name() === "Blip");
-  for (let a = 1; a <= 10; a++) { m._meetPet(a); wait(300); check(`age ${a} is awake and at home`, !["EGG", "LEFT_HOME", "ASLEEP"].includes(screen())); }
+  for (let a = 1; a <= 14; a++) { m._meetPet(a); wait(300); check(`age ${a} is awake and at home`, !["EGG", "LEFT_HOME", "ASLEEP"].includes(screen())); }
   for (let i = 0; i < 7; i++) tap(0); tap(0); tap(1); tap(1); wait(5000); check("a visitor comes", screen() !== "VISIT");
   m._meetPet(3); m._save(); const at = m._saved(), kept = m.HEAPU8.slice(at, at + m._saveSize()); m._meetPet(0); m.HEAPU8.set(kept, m._saved()); check("the save comes back", m._restore() === 1 && name() === "Fernling");
   let hours = 0; while (screen() !== "LEFT_HOME" && hours < 3000) hours += m._skip(60) / 60; check("a pet that is left alone leaves home in the end", screen() === "LEFT_HOME"); tap(1); check("and leaves an egg", screen() === "EGG");

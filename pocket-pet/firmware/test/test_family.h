@@ -26,7 +26,7 @@
     // Egg codes: every pet can be written and read back, and a typing mistake is noticed.
     int slipped = 0, tried = 0; char s[8], w[8];
     for (int i = 0; i < 200000; i++) {
-      critter::Partner p, q; p.kind = rand() & 1; p.form = p.kind ? critter::SENTRY + rand() % 6 : critter::FIRST_ADULT + rand() % 8; p.g.coat = rand() % critter::COATS; p.g.tail = rand() % critter::TAILS; p.g.cheek = rand() % critter::CHEEKS; p.g.brow = rand() % critter::BROWS;
+      critter::Partner p, q; p.kind = rand() & 1; p.form = p.kind ? critter::SENTRY + rand() % 6 : critter::adult(rand() % critter::ADULTS); if (!p.kind) { p.g.ears = rand() % critter::EARS; p.g.horns = rand() % critter::HORNS; p.g.wings = rand() % critter::WINGS; p.g.hue = rand() % critter::HUES; } p.g.coat = rand() % critter::COATS; p.g.tail = rand() % critter::TAILS; p.g.cheek = rand() % critter::CHEEKS; p.g.brow = rand() % critter::BROWS;
       egg::write(p, s); CHECK(strlen(s) == 6 && egg::read(s, q) && q.kind == p.kind && q.form == p.form && !memcmp(&q.g, &p.g, sizeof p.g));
       strcpy(w, s); int at = rand() % 6; do w[at] = egg::ABC[rand() % 32]; while (w[at] == s[at]); tried++; if (egg::read(w, q)) { slipped++; CHECK(q.form < critter::FORM_COUNT); }
       strcpy(w, s); int k = rand() % 5; if (w[k] != w[k + 1]) { char c = w[k]; w[k] = w[k + 1]; w[k + 1] = c; tried++; slipped += egg::read(w, q); }
@@ -55,5 +55,33 @@
     CHECK(ow.coins == 321 && ow.year == 2027 && ow.month == 1 && ow.day == 3 && ow.tree[0].form == critter::TUSKER && ow.tree[0].days == 15 && ow.tree[0].g.coat == 5 && ow.tree[0].g.tail == 2 && !ow.tree[0].hasMate && ow.seen & 4);
     static char again[backup::TEXT + 1]; backup::write(q, ow, again); Pet q2; world::World ow2; CHECK(backup::read(again, q2, ow2) && !memcmp(&q, &q2, sizeof q) && !memcmp(&ow, &ow2, sizeof ow));
     char broken[sizeof OLD]; for (unsigned i = 0; i + 1 < sizeof OLD; i++) { strcpy(broken, OLD); broken[i] = broken[i] == 'A' ? 'B' : 'A'; Pet r; world::World rw; if (backup::read(broken, r, rw)) CHECK(valid(r) && world::valid(rw)); }
-    puts("families: meetings, egg codes, nest, old saves");
+    // The four kinds that only a pair can have: always when raised like a parent, one time in three when not, never from anyone else.
+    using namespace critter; for (int i = 0; i < HYBRIDS; i++) { uint8_t x = PARENTS[i][0], y = PARENTS[i][1], z = FIRST_HYBRID + i; CHECK(hybridOf(x, y) == z && hybridOf(y, x) == z && hybridOf(z, z) == z && !hybridOf(x, x) && !hybridOf(x, z) && !hybridOf(0, 0) && adult(adultIndex(z)) == z); }
+    CHECK(!hybridOf(FERNLING, PIPWING) && !hybridOf(SENTRY, SCOUT));
+    // Raised for a hobby, in a home with those parents. less: how much practice it gets.
+    auto raise = [&](uint32_t seed, uint8_t pa, uint8_t pb, Skill hobby, int each) {
+      Core c; c.hatchNew(seed + 1, 540); c.p.stage = S_ADULT; c.p.form = pa; Partner m; m.form = pb; c.p.relaxed = 1; c.court(m); c.leave(); c.hatchNew(seed + 90000, 540); c.p.relaxed = 1;
+      for (int m = 1; m < 6 * 1440 && c.p.stage != S_ADULT; m++) { c.minute(); if (m % 60 == 0) { while (c.p.sick && c.canAct()) c.medicine(); while (c.p.hunger < 4 && c.meal() == OK) {} if (c.p.happy < 3) c.played(true); c.clean(); if (c.p.asleep) c.light(false); if (m % 240 == 0) c.practise(hobby, each); } if (c.call() == FUSS) c.teach(); }
+      return c.p.form; };
+    int same = 0, other = 0, stray = 0; for (int i = 0; i < 300; i++) { same += raise(i, PIPWING, MOSSBACK, FIT, 3) == NESTBACK; other += raise(i, PIPWING, MOSSBACK, SOCIAL, 3) == NESTBACK; stray += raise(i, KITTLE, PIPWING, SOCIAL, 3) >= FIRST_HYBRID; }
+    printf("a Nestback from Pipwing and Mossback: %d of 300 raised like a parent, %d of 300 raised otherwise\n", same, other); CHECK(same == 300 && other > 70 && other < 130 && stray == 0);
+    int with = 0, without = 0; for (int i = 0; i < 100; i++) { with += raise(i, SOOTLE, SOOTLE, OWL, 1) == SOOTLE; without += raise(i, LOPPER, LOPPER, OWL, 1) == SOOTLE; }
+    printf("with little practice, Sootle's young become Sootles %d of 100 times, a Lopper's %d\n", with, without); CHECK(with > without + 30);
+    // New traits come from parents, now and then by surprise, and rarely from nowhere.
+    int horned = 0, wild = 0, bat = 0; for (int i = 0; i < 4000; i++) { Core c; c.hatchNew(i + 1, 600); wild += c.p.g.horns > 0; CHECK(critter::known(c.p.g)); c.p.stage = S_ADULT; c.p.form = TUSKER; c.p.g.horns = 2; c.p.g.wings = 2; c.p.g.hue = 0; Partner m; m.form = KITTLE; m.g.horns = 2; c.court(m); c.leave(); c.hatchNew(i + 7, 600); horned += c.p.g.horns == 2; bat += c.p.g.wings == 2; CHECK(critter::known(c.p.g)); }
+    printf("horns: %.0f%% of strays, %.0f%% when both parents have them; wings of one parent %.0f%%\n", wild / 40.0, horned / 40.0, bat / 40.0); CHECK(wild > 400 && wild < 1000 && horned > 3500 && bat > 1600 && bat < 2200);
+    // The album counts twelve, and the badge for all eight does not count the new kinds.
+    { static App a; a = App(); a.begin(false, true, 3); a.home.w.badges = 0; for (int i = 0; i < 7; i++) a.home.grew(adult(i)); for (int i = 0; i < HYBRIDS; i++) a.home.grew(FIRST_HYBRID + i); CHECK(!(a.home.w.badges >> world::B_ALBUM8 & 1) && a.home.w.badges >> world::B_HYBRID & 1 && a.home.count(a.home.w.seen) == 11); a.home.grew(SOOTLE); CHECK(a.home.w.badges >> world::B_ALBUM8 & 1); }
+    // The films play once, wait until they can be seen, give way to a button, and change nothing about the pet.
+    for (int kind = App::M_HATCH; kind <= App::M_MEET; kind++) for (int skip = 0; skip < 2; skip++) {
+      static App a; a = App(); a.begin(false, true, 3); a.core.p.stage = S_ADULT; a.core.p.form = LOPPET; a.lastForm = LOPPET; a.grewFrom = SPROUT; a.core.p.asleep = a.core.p.dark = 0; static Canvas c; a.mode = kind == App::M_LEAVE ? App::LEFT_HOME : kind == App::M_MEET ? App::MET : App::MAIN; int mode = a.mode;
+      a.portrait(a.guest); uint32_t t = 100000; a.now_ = a.t0 = t; a.play((App::Moment)kind); Pet was = a.core.p; for (int i = 0; i < 200; i++) a.update(Keys(), t += 30); if (mode == App::MAIN) CHECK(a.momentFits() && !a.showing()); a.mode = (App::Mode)mode; a.play((App::Moment)kind); a.t0 = t;
+      a.draw(c, 1); CHECK(a.showing() && a.fast()); if (skip) { a.update(Keys(), t += 500); CHECK(a.showing()); a.update(B, t += 30); } else for (int i = 0; i < 160; i++) { a.update(Keys(), t += 30); a.draw(c, t / 500); }
+      CHECK(!a.showing() && a.moment == App::M_NONE && a.mode == mode && a.core.p.form == was.form && a.core.p.hunger == was.hunger && a.sel == 8);
+    }
+    // Every grown Pocket Pet has an act of its own, and it stays inside its picture.
+    for (int i = 0; i < ADULTS; i++) { Grid still, seen; Look l; draw(still, adult(i), IDLE, 0, l); int moved = 0; for (int s = 1; s <= MOVES; s++) { Grid g; l.move = s; draw(g, adult(i), moveMood(adult(i), (s - 1) / 15.0f), 0, l); float x, y; critter::stray(adult(i), (s - 1) / 15.0f, x, y); if (memcmp(g.p, still.p, sizeof g.p) || x || y) moved++; CHECK(fabsf(x) < 8 && fabsf(y) < 8); } CHECK(moved > 6); }
+    // Every trait at once still leaves room for the pet itself.
+    for (int i = 0; i < ADULTS; i++) for (int e = 0; e < 64; e++) for (int tl = 0; tl < TAILS; tl++) for (int s = 0; s <= MOVES; s += 4) { Look l; l.g.tail = tl; l.g.ears = e & 3; l.g.horns = e >> 2 & 3; l.g.wings = e >> 4; l.g.keep = AERIALS; l.move = s; Grid g; draw(g, adult(i), IDLE, 0, l); int body = 0; for (int y = 18; y < 34; y++) body += g.p[y][16] != 0; CHECK(body >= 11); }
+    puts("families: meetings, egg codes, nest, old saves, new kinds, traits, films, acts");
   }

@@ -65,7 +65,8 @@ inline Dye dyeOf(uint8_t f) {
     {0xCFF2AC, 0x36A255}, {0xFFE9D6, 0xF08FA8}, {0xB4D0F2, 0x6A90D0}, {0xF79068, 0xC03F34},                                                         // Fernling, Lopper, Tusker, Grumble
     {0xFFDD55, 0xFF8E24}, {0xDDE59A, 0x64963C}, {0xE2C8FF, 0xA067DE}, {0x8F86CC, 0x4B447E},                                                         // Pipwing, Mossback, Kittle, Sootle
     {0xD9A066, 0xF2D24B}, {0x9CE8FF, 0x3C8CE0}, {0x9CE8FF, 0x3C8CE0}, {0x9CE8FF, 0x3C8CE0}, {0x9CE8FF, 0x3C7DEB}, {0xA8F0C0, 0x2FA36B}, {0xFFD9A0, 0x8C5AD0}, // the Packet Pets, for visits
-    {0xC8D8F0, 0x5468A8}, {0xB8E8A0, 0x4F7F3A}, {0xE8C8FF, 0x7A48C8}, {0xFFA0C0, 0x40E0D0}};
+    {0xC8D8F0, 0x5468A8}, {0xB8E8A0, 0x4F7F3A}, {0xE8C8FF, 0x7A48C8}, {0xFFA0C0, 0x40E0D0},
+    {0x8FA0DC, 0x3E4C96}, {0xE8E08C, 0x9A7440}, {0xFFD9EC, 0xC070C0}, {0xE8A090, 0x7C5C98}};                                                        // Duskbud, Nestback, Loppet, Rumblehorn
   return D[f < critter::FORM_COUNT ? f : 0];
 }
 enum Part : uint8_t { NIL, INK, BODY, SHADE, LIGHT, ACCENT, ACCENT2, WHITE, BLUSH, HAT_A, HAT_W, PARTS };
@@ -74,6 +75,8 @@ struct Suit { uint8_t p[critter::N][critter::N]; Rgb c[PARTS]; };
 inline void dress(Suit& s, uint8_t form, const critter::Look& k) {
   Dye d = dyeOf(form); Rgb body = rgb(d.body), acc = rgb(d.accent);
   if (critter::hasGenes(form)) {                                        // brothers and sisters are not quite the same colour
+    static const uint32_t HB[critter::HUES] = {0, 0xFF9CB8, 0x8CCBFF, 0x8CE8C0, 0xFFD45C, 0xC0A0FF, 0x8C88A8}, HC[critter::HUES] = {0, 0xD84878, 0x2F78D0, 0x209070, 0xD88820, 0x7040C8, 0x3C3858};
+    if (k.g.hue && k.g.hue < critter::HUES) { body = rgb(HB[k.g.hue]); acc = rgb(HC[k.g.hue]); }
     static const uint32_t TINT[5] = {0, 0xFFC0D8, 0xFFE880, 0xA0E0FF, 0xFFFFFF}; int t = (k.g.cheek * 3 + k.g.brow * 2 + k.g.tail) % 5;
     if (t) body = mix(body, rgb(TINT[t]), 9);
     if (k.g.coat == critter::COATS - 1) acc = rgb(0xFFC928);           // the rare starry coat is gold

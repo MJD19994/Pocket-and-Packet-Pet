@@ -34,10 +34,15 @@ class App {
   bool lowBattery = false, hasSteps = false, hasClock = false, clockSet = false;   // clockSet: main.cpp copies the time into the clock chip
   int batteryPct = -1;
 
+  // ---- moments: little films that play once, on the screen where they belong. Any button skips one. ----
+  enum Moment : uint8_t { M_NONE, M_HATCH, M_GROW, M_LEAVE, M_MEET };
+  Moment moment = M_NONE;
+  bool momentFits() const { return moment == M_LEAVE ? mode == LEFT_HOME : moment == M_MEET ? mode == MET : moment && mode == MAIN && core.alive(); }
+  bool showing() const { return momentAt && momentFits(); }
   void begin(bool restored, bool timeKnown, uint32_t seed) {
     home.core = &core;
     if (!restored) { home.fresh(seed); core.hatchNew(seed, 12 * 60); home.w.birthM = home.w.birthD = 0; }
-    lastForm = core.p.form; after = MAIN;
+    lastForm = core.p.form; after = MAIN; moment = M_NONE; momentAt = 0;
     if (timeKnown) home.w.setupLeft = 0;
     if (home.w.setupLeft) askTime(); else { mode = MAIN; fixTime = !timeKnown; }
   }
@@ -52,14 +57,14 @@ class App {
   // Nothing on the board keeps time while it is switched off, so for a moment after power-up B on the home screen sets the clock.
   bool canFixTime() const { return fixTime && !netBusy() && mode == MAIN && sel == 8 && core.alive(); }
   // Games and scenes need smooth frames; everything else redraws twice a second.
-  bool fast() const { return (mode >= GUESS && mode <= HILO) || mode == SCENE || mode == VISIT || mode == MET || mode == NEWS || mode == RINGING; }
+  bool fast() const { return (mode >= GUESS && mode <= HILO) || mode == SCENE || mode == VISIT || mode == MET || mode == NEWS || mode == RINGING || showing(); }
 
   void minute() {
     pet::Call before = core.call(); bool wasHome = core.alive();
     core.minute(); home.minute();
     if (sinceNet < NET_GAP) sinceNet++; else if (netSaved && core.p.clock == NET_AT && wish == W_NONE && !netPage()) askNet(true);
     if (++sinceSave >= SAVE_EVERY) { sinceSave = 0; dirty = true; }
-    if (core.p.form != lastForm) { lastForm = core.p.form; tune = T_GROW; dirty = true; if (core.p.stage == pet::S_BABY) { home.w.birthM = home.w.month; home.w.birthD = home.w.day; } home.grew(lastForm); }
+    if (core.p.form != lastForm) { grewFrom = lastForm; lastForm = core.p.form; if (lastForm > critter::EGG) play(lastForm == critter::BLIP ? M_HATCH : M_GROW); tune = T_GROW; dirty = true; if (core.p.stage == pet::S_BABY) { home.w.birthM = home.w.month; home.w.birthD = home.w.day; } home.grew(lastForm); }
     if (wasHome && !core.alive()) moveOut();
     pet::Call now = core.call();
     if (now != pet::NONE && (now != before || core.p.tCall % 5 == 0) && core.p.tCall < 30 && !home.focusLeft) tune = T_CALL;
@@ -90,7 +95,7 @@ class App {
     guest = h; wantVisit = false; cheered = core.visited(); home.met(cheered); gift = -1; family = byCode = false; lonely = courting && !h.court; hopeful = !courting && h.court;
     if (cheered && h.gift < world::FOOD_COUNT) { gift = h.gift; if (home.w.pantry[gift] < 99) home.w.pantry[gift]++; }
     if (courting && h.court && core.canCourt()) pairUp(visit::partner(h));
-    mode = MET; t0 = now_; tune = T_WIN; dirty = true;
+    mode = MET; t0 = now_; tune = T_WIN; dirty = true; play(M_MEET);
   }
   void showFamily() { go(FAMILY); }                                      // for the PC tests
   void showStats() { go(STATS); }
@@ -98,7 +103,7 @@ class App {
   bool oldNear() const { return oldAt && now_ - oldAt < 4000; }
   static void picture(visit::Hello& h, uint8_t kind, uint8_t form, const critter::Look& k) {
     memset(&h, 0, sizeof h); critter::Grid g; critter::draw(g, form, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic);
-    strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g); h.gift = 255;
+    strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g); h.hat = k.hat; h.gift = 255;
   }
   void portrait(visit::Hello& h) {                                        // made once, at the start of a visit
     picture(h, 0, core.p.form, home.look()); h.generation = core.p.generation; h.gift = giving; h.court = courting && core.canCourt();
@@ -110,12 +115,14 @@ class App {
   void update(Keys k, uint32_t now) {
     now_ = now;
     if (k.any()) lastKey = now;
+    if (moment >= M_LEAVE && !momentFits()) moment = M_NONE;
+    if (showing()) { if (k.any() || now - momentAt >= momentMs()) { moment = M_NONE; momentAt = 0; } t0 = now; k = Keys(); }      // the screen behind it waits
     if (fixTime && now > fixUntil && !netBusy()) fixTime = false;
     pet::Pet& p = core.p; world::World& w = home.w;
     bool playing = mode >= GUESS && mode <= HILO;
     if (home.alarmRinging && !playing) { home.alarmRinging = false; mode = RINGING; t0 = now; ringAt = 0; }
     if (home.focusDone && !playing) { home.focusDone = false; dirty = true; mode = SCENE; what = SC_FOCUS; t0 = now; tune = T_WIN; }
-    if (home.news != 255 && (mode == MAIN || mode == PLACES)) { newsBadge = home.news; home.news = 255; mode = NEWS; t0 = now; tune = T_WIN; dirty = true; }
+    if (home.news != 255 && !momentFits() && (mode == MAIN || mode == PLACES)) { newsBadge = home.news; home.news = 255; mode = NEWS; t0 = now; tune = T_WIN; dirty = true; }
     switch (mode) {
       case SET_CLOCK:
         if (k.a) p.clock = (p.clock + 60) % 1440;
@@ -201,8 +208,8 @@ class App {
       }
       case WARDROBE: { int n = owned(w.hats, critter::HAT_COUNT); if (k.a) item = (item + 1) % n; if (k.b) { w.hat = rows[item]; dirty = true; tune = T_OK; } if (k.c) go(PLACES); break; }
       case DECOR: { int n = owned(w.rooms, world::ROOMS); if (k.a) item = (item + 1) % n; if (k.b) { w.room = rows[item]; dirty = true; tune = T_OK; } if (k.c) go(PLACES); break; }
-      case ALBUM: if (k.a || k.b) item = (item + 1) % 8; if (k.c) go(PLACES); break;
-      case BADGE_LIST: if (k.a || k.b) item = (item + 1) % 4; if (k.c) go(PLACES); break;
+      case ALBUM: if (k.a || k.b) item = (item + 1) % critter::ADULTS; if (k.c) go(PLACES); break;
+      case BADGE_LIST: if (k.a || k.b) item = (item + 1) % ((world::BADGES + 4) / 5); if (k.c) go(PLACES); break;
       case FAMILY: if (k.b && core.canLeave()) { go(WAVE_OFF); tune = T_CLICK; break; } if (k.any()) go(PLACES); break;
       case WAVE_OFF: if (k.b && core.leave()) moveOut(); else if (k.a || k.c) go(FAMILY); break;
       case TODAY: if (k.any()) go(PLACES); break;
@@ -279,6 +286,7 @@ class App {
     const pet::Pet& p = core.p; world::World& w = home.w;
     char s[40];
     bool night = mode == MAIN && p.dark;
+    roll(); if (showing()) { c.clear(); drawMoment(c); return; }
     c.clear(!night);
     switch (mode) {
       case SET_CLOCK:
@@ -316,8 +324,8 @@ class App {
       case WARDROBE: { int n = owned(w.hats, critter::HAT_COUNT); critter::Look k = home.look(); k.hat = rows[item % n]; bool can = p.stage >= pet::S_CHILD; c.centre(6, "Wardrobe", 2); creatureAs(c, 32, 34, p.form, critter::IDLE, tick, k); c.centre(122, world::HATS[k.hat].name, 1); c.centre(136, !can ? "Too small for hats" : k.hat == w.hat ? "wearing it" : ""); foot(c, "A next  B wear  C back"); break; }
       case DECOR: { int n = owned(w.rooms, world::ROOMS); room(c, rows[item % n], true, tick); c.rect(0, 0, 144, 22, false); c.centre(4, "Rooms", 2); creature(c, 32, 64, critter::IDLE, tick); c.rect(0, 147, 144, 21, false); snprintf(s, 40, "%s%s", world::ROOM[rows[item % n]].name, rows[item % n] == w.room ? " (now)" : ""); c.centre(149, s); foot(c, "A next  B use  C back"); break; }
       case ALBUM: {
-        int f = critter::FIRST_ADULT + item; bool seen = w.seen >> item & 1; snprintf(s, 32, "Album %d/8", home.count(w.seen)); c.centre(6, s, 2);
-        static const char* const HOW[8] = {"Kind and prompt care", "Everyday care", "Fed up on treats", "Left waiting a lot", "Loves long walks", "Loves the garden", "Loves its friends", "Plays in the evening"};
+        int f = critter::adult(item); bool seen = w.seen >> item & 1; snprintf(s, 32, "Album %d/%d", home.count(w.seen), critter::ADULTS); c.centre(6, s, 2);
+        static const char* const HOW[critter::ADULTS] = {"Kind and prompt care", "Everyday care", "Fed up on treats", "Left waiting a lot", "Loves long walks", "Loves the garden", "Loves its friends", "Plays in the evening", "Fernling and Sootle", "Pipwing and Mossback", "Kittle and Lopper", "Tusker and Grumble"};
         critter::Look k; const critter::Grid& g = critter::cached(f, critter::IDLE, tick & 1, k);
         for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) if (g.p[y][x]) for (int q = 0; q < 4; q++) { int X = 32 + x * 2 + (q & 1), Y = 30 + y * 2 + (q >> 1); uint8_t v = g.p[y][x]; c.px(X, Y, seen ? v == critter::INK || (v == critter::ACCENT && (X + Y) & 1) : (X + Y) & 1); }
         c.centre(116, seen ? critter::name(f) : "? ? ?", 2); c.centre(136, HOW[item]); foot(c, "A next   C back"); break;
@@ -392,7 +400,7 @@ class App {
   static constexpr int PLACE_COUNT = 11;
   static constexpr Place PLACE[PLACE_COUNT] = {{"Today's tasks", TODAY}, {"Garden", GARDEN}, {"Shop", SHOP}, {"Wardrobe", WARDROBE}, {"Rooms", DECOR}, {"Album", ALBUM}, {"Badges", BADGE_LIST}, {"Family tree", FAMILY}, {"Focus timer", FOCUS}, {"Alarm clock", ALARM}, {"Settings", SETTINGS}};
   static constexpr const char* GAME[world::GAME_COUNT] = {"Which way?", "Hop!", "Fruit catch", "Echo", "Stop the star", "Higher, lower"};
-  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; uint32_t oldAt = 0;
+  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, nightly = false, picking = false, courting = false, family = false, loved = false, byCode = false, lonely = false, hopeful = false; egg::Typing typing; uint32_t oldAt = 0, momentAt = 0; uint8_t grewFrom = 0;
   uint8_t sel = 8, item = 0, round = 0, wins = 0, step = 0, dirSaid = 0, dirPet = 0, lastForm = 0, seed = 0, newsBadge = 0, giving = 255;
   int8_t gift = -1, eating = -1; uint8_t rows[32]; int won = 0;
   uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; uint32_t dateWas = 0; int sinceSave = 0, sinceNet = 0; uint32_t fixUntil = FIX_TIME_MS; char noteText[28] = "";
@@ -405,7 +413,17 @@ class App {
   void askTime() { go(SET_CLOCK); setup = true; }                         // the clock, then the date
   void askDate() { go(SET_DATE); dateWas = home.date(); if (!home.w.setupLeft) item = 2; }   // later on it is mostly the day that is wrong
   void go(Mode m) { mode = m; item = 0; picking = false; noteUntil = 0; if (m == MAIN) sel = 8; }
-  void moveOut() { tune = T_BYE; dirty = true; home.left(core.p.gone == pet::EXPLORER); go(LEFT_HOME); wantVisit = false; home.focusLeft = 0; }
+  static constexpr uint32_t ACT_EVERY = 64, ACT_AT = 10;                 // in half seconds
+  // Every half a minute a grown-up does its own little act. frac: how far into this half second, 0 to 1. Returns the step, 0 = none.
+  int act(uint32_t tick, float frac = 0, float length = 5) const {
+    uint32_t at = tick % ACT_EVERY; if (at < ACT_AT || core.p.stage != pet::S_ADULT || core.p.paused || mood() != critter::IDLE) return 0;
+    float t = (at - ACT_AT + frac) / length; return t >= 1 ? 0 : 1 + (int)(t * critter::MOVES);
+  }
+  void play(Moment m) { moment = m; momentAt = 0; }
+  void roll() { if (momentFits() && !momentAt) momentAt = now_ ? now_ : 1; }      // from draw(): it starts when there is a screen to see it on
+  uint32_t momentMs() const { static const uint16_t MS[] = {0, 4200, 3400, 4600, 3600}; return MS[moment]; }
+  float momentT() const { float t = (now_ - momentAt) / (float)momentMs(); return t > 1 ? 1 : t; }
+  void moveOut() { if (core.p.gone == pet::EXPLORER) play(M_LEAVE); tune = T_BYE; dirty = true; home.left(core.p.gone == pet::EXPLORER); go(LEFT_HOME); wantVisit = false; home.focusLeft = 0; }
   void pairUp(const critter::Partner& m) { core.court(m); family = true; home.badge(world::B_EGG2); }
   const char* noEgg() const { return core.p.stage != pet::S_ADULT ? "Only for grown-ups" : core.p.hasMate ? "It has an egg already" : core.elder() ? "Too old for an egg" : "Not now"; }
   // What came of a visit, for the last line.
@@ -562,6 +580,32 @@ class App {
     }
     if (sp != ORDINARY) for (int i = 0; i < 9; i++) { int x = i * 16 + 8; c.rect(x - 8, 38 - (i & 1), 16, 1, ink); if (sp == HOLIDAYS) c.rect(x - 1, 39, 3, ((tick + i) & 1) ? 4 : 3, ink); else if (sp == VALENTINE) c.icon(x - 3, 40, HEART_FULL, 6, 1, ink); else for (int k = 0; k < 6; k++) c.rect(x - 5 + k, 39 + k, 11 - 2 * k, 1, ink == ((i & 1) || k == 0)); }
   }
+  static void line(Canvas& c, int x0, int y0, int x1, int y1, int k = 2) { int n = abs(x1 - x0) > abs(y1 - y0) ? abs(x1 - x0) : abs(y1 - y0); for (int i = 0; i <= n; i++) c.rect(x0 + (x1 - x0) * i / (n ? n : 1), y0 + (y1 - y0) * i / (n ? n : 1), k, k); }
+  void shadowOf(Canvas& c, int x, int y, uint8_t form) { const critter::Grid& g = critter::cached(form, critter::IDLE, 0, home.look()); for (int j = 0; j < 40; j++) for (int i = 0; i < 40; i++) if (g.p[j][i]) c.rect(x + i * 2, y + j * 2, 2, 2); }
+  // The black and white films: the same stories as in colour, with fewer pictures.
+  void drawMoment(Canvas& c) {
+    const pet::Pet& p = core.p; float t = momentT(); int f = (now_ - momentAt) / 250; char s[24];
+    if (moment != M_GROW) c.rect(0, 131, 144, 1);
+    if (moment == M_HATCH) {
+      int crack = t < .35f ? 0 : t < .5f ? 1 : t < .65f ? 2 : 3; static const int8_t Z[7][2] = {{-15, -26}, {-9, -31}, {-4, -24}, {1, -31}, {6, -24}, {10, -30}, {15, -26}};
+      if (crack < 3) { creatureAs(c, 32, 56, critter::EGG, critter::IDLE, (f / 4 & 1) || crack ? (f & 1 ? 1 : 3) : 0, critter::Look()); for (int i = 0; i < crack * 3; i++) line(c, 72 + Z[i][0], 132 + Z[i][1] - 6, 72 + Z[i + 1][0], 132 + Z[i + 1][1] - 6); }
+      else { int up = f & 1 ? 6 : 0; creature(c, 32, 52 - up, critter::HAPPY, f); for (int i = -3; i <= 3; i++) line(c, 72 + i * 14, 84 - (3 - abs(i)) * 6, 72 + i * 19, 70 - (3 - abs(i)) * 8); c.centre(8, "Hello!", 2); }
+      c.centre(146, crack < 3 ? "Something moves..." : "It has hatched!");
+    } else if (moment == M_GROW) {
+      if (t < .25f) creatureAs(c, 32, 44, grewFrom, critter::IDLE, f & 1, home.look()); else if (t < .62f) shadowOf(c, 32, 44, f & 1 ? p.form : grewFrom);
+      else { creature(c, 32, 44 - (f & 1) * 4, critter::HAPPY, f); for (int i = 0; i < 14; i++) c.rect((i * 59 + 11) % 140, 28 + (i * 37 + f * 9) % 108, 3, 3); snprintf(s, 24, "%s!", critter::name(p.form)); c.centre(8, s, 2); }
+      c.centre(146, t < .62f ? "It is growing..." : p.stage == pet::S_ADULT ? "It is all grown up!" : "It has grown a bit");
+    } else if (moment == M_LEAVE) {
+      bool far = t > .62f; int k = far ? 1 : 2, x = t < .3f ? 20 : 20 + (int)((t - .3f) * 180), hop = t > .3f && (f & 1) ? 3 : 0; critter::Look l = home.look();
+      if (p.hasMate) { creatureAs(c, -4, 90, critter::EGG, critter::IDLE, t > .8f ? (f & 1 ? 1 : 3) : 0, critter::Look(), 1); for (int i = 0; i < 3; i++) c.rect(1 + i, 125 + i * 2, 30 - i * 2, 1); }
+      creatureAs(c, x, 131 - 40 * k + (far ? -4 : 2) - hop, p.form, t < .3f || far ? critter::HAPPY : critter::IDLE, f, l, k); c.centre(12, "Goodbye!", 2); c.centre(146, "Off to see the world");
+    } else {
+      int x = t < .45f ? -80 + (int)(74 * t / .45f) : -6, up = t > .6f ? (f & 1) * 5 : 0; creature(c, x, 50 - up, t > .6f ? critter::HAPPY : critter::IDLE, f);
+      for (int j = 0; j < 40; j++) for (int i = 0; i < 40; i++) if (critter::portraitBit(guest.pic, 39 - i, j)) c.rect(64 - x + i * 2, 45 + up + j * 2, 2, 2);
+      if (t > .55f) for (int i = 0; i < (family ? 3 : 1); i++) c.icon(65 + (i == 1 ? -22 : i == 2 ? 22 : 0), 34 - (f + i) % 4 * 5, HEART_FULL, 6, 2);
+      c.centre(146, t < .55f ? "Who is that?" : guest.name);
+    }
+  }
   void drawMain(Canvas& c, uint32_t tick, bool night) {
     const pet::Pet& p = core.p; bool ink = !night;
     static const char* const* const I[8] = {IC_FOOD, IC_LIGHT, IC_PLAY, IC_CURE, IC_CLEAN, IC_STATS, IC_TEACH, IC_VISIT};
@@ -577,7 +621,8 @@ class App {
     // wander about while awake
     static const int8_t WALK[16] = {0, 4, 8, 14, 20, 24, 24, 18, 10, 2, -6, -14, -20, -22, -16, -8};
     int dx = p.asleep || p.stage == pet::S_EGG || p.sick ? 0 : WALK[(tick / 2) & 15];
-    creature(c, 32 + dx, 64, p.paused ? critter::SLEEP : mood(), (tick % 14 == 13) ? 3 : tick % 3 == 2 ? 0 : tick & 1, 2, ink);
+    if (int step = act(tick)) { critter::Look l = home.look(); l.move = step + 2; float t = (l.move - 1) / 15.0f, x, y; critter::stray(p.form, t, x, y); creatureAs(c, 32 + 24 + (int)(x * 2), 64 + (int)(y * 2), p.form, critter::moveMood(p.form, t), 0, l, 2, ink); }
+    else creature(c, 32 + dx, 64, p.paused ? critter::SLEEP : mood(), (tick % 14 == 13) ? 3 : tick % 3 == 2 ? 0 : tick & 1, 2, ink);
     if (p.asleep || p.paused) for (int i = 0; i < 3; i++) if ((int)(tick % 4) > i) c.icon(98 + i * 9, 62 - i * 9, ZED, 5, 1 + (i > 0), ink);
     if (p.sick && !p.asleep) c.icon(108, 40, SKULL, 7, 2, ink);
     if (p.hasMate) { c.rect(0, 118, 32, 28, !ink); creatureAs(c, -4, 100, critter::EGG, critter::IDLE, tick % 12 == 5 ? 1 : tick % 12 == 7 ? 3 : 0, critter::Look(), 1, ink); for (int i = 0; i < 4; i++) c.rect(1 + i, 136 + i * 3, 30 - i * 2, 1 + (i == 3), ink); for (int i = 0; i < 7; i++) c.rect(2 + i * 4, 134 + (i & 1) * 3, 2, 5, ink); }

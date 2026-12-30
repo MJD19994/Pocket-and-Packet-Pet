@@ -42,9 +42,9 @@ PAGE int skip(int minutes) {                     // stops when the pet needs you
 }
 // 0 = a new egg, 1 = child, 2 = teen, 3 to 10 = one of the eight adults
 PAGE void meetPet(int age) {
-  if (age < 0 || age > 10) return;
+  if (age < 0 || age > 2 + critter::ADULTS) return;
   app.core.p = {}; app.mode = App::MAIN; app.wantVisit = false; newEgg(); if (!age) return;
-  pet::Pet& p = app.core.p; p.stage = age == 1 ? pet::S_CHILD : age == 2 ? pet::S_TEEN : pet::S_ADULT; p.form = age == 1 ? critter::NUBBIN : age == 2 ? critter::SPROUT : critter::FIRST_ADULT + age - 3;
+  pet::Pet& p = app.core.p; p.stage = age == 1 ? pet::S_CHILD : age == 2 ? pet::S_TEEN : pet::S_ADULT; p.form = age == 1 ? critter::NUBBIN : age == 2 ? critter::SPROUT : critter::adult(age - 3);
   p.age = (age == 1 ? 1 : age == 2 ? 3 : 6) * 1440; p.hunger = 3; p.happy = 3; p.manners = 2; p.weight = 20 + age; world::World& w = app.home.w; w.coins = 120; w.pantry[0] = 3; w.pantry[3] = 2; w.pantry[6] = 1; w.badges = 1u << world::B_HATCH | (age > 2 ? 1u << world::B_ADULT : 0);
   if (age > 2) { w.rooms |= 1 << world::WINDOW | 1 << world::FOREST; w.room = age & 1 ? world::FOREST : world::WINDOW; w.hats |= 1 << critter::BOW | 1 << critter::BEANIE; w.seen |= 1 << (age - 3); }
   app.begin(true, true, 0);

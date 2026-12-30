@@ -23,7 +23,7 @@ struct __attribute__((packed)) Hello {
   uint8_t form; critter::Genes g;                          // what an egg would inherit
   uint8_t court;                                           // 1 = would like to have an egg together
   uint8_t gift;                                            // Pocket Pet food 0 to 7, or 255
-  uint8_t spare[6];                                        // sent as 0
+  uint8_t hat, spare[5];                                        // sent as 0
   uint8_t pic[PIC];                                        // 40 x 40, one bit per pixel
   uint16_t sum;
 };
@@ -43,6 +43,7 @@ inline bool open(const uint8_t* data, int len, Hello& out) {
   if (memcmp(out.tag, "PPET", 4) || out.version != VERSION || out.kind > 1 || out.sum != sumOf(out)) return false;
   if (out.sure > 1 || out.court > 1 || (out.gift > 7 && out.gift != 255)) return false;
   critter::Genes g; memcpy(&g, &out.g, sizeof g); g = critter::tame(g); memset(g.spare, 0, sizeof g.spare); memcpy(&out.g, &g, sizeof g);
+  if (out.hat >= critter::HAT_COUNT) out.hat = 0;
   out.name[11] = 0;
   for (char* c = out.name; *c; c++) if (*c < 32 || *c > 126) *c = '?';
   return true;

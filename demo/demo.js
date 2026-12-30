@@ -12,7 +12,7 @@
     },
     pocket: {
       name: "Pocket Pet", make: () => pocketPet(), begin: (m) => { const d = new Date(); m._start(d.getFullYear(), d.getMonth() + 1, d.getDate()); },
-      ages: ["A new egg", "Nubbin, a child", "Sprout, a teenager", "Fernling", "Lopper", "Tusker", "Grumble", "Pipwing", "Mossback", "Kittle", "Sootle"],
+      ages: ["A new egg", "Nubbin, a child", "Sprout, a teenager", "Fernling", "Lopper", "Tusker", "Grumble", "Pipwing", "Mossback", "Kittle", "Sootle", "Duskbud", "Nestback", "Loppet", "Rumblehorn"],
     },
   };
   const HINTS = {

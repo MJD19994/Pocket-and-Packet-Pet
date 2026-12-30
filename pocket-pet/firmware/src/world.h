@@ -30,8 +30,8 @@ static const Wear HATS[critter::HAT_COUNT] = {{"Nothing", 0}, {"Bow", 40}, {"Par
 enum Room : uint8_t { PLAIN, WINDOW, BOOKS, BEACH, FOREST, SPACE, ROOMS };
 static const Wear ROOM[ROOMS] = {{"Plain", 0}, {"Window", 60}, {"Bookshelf", 90}, {"Beach", 150}, {"Forest", 150}, {"Space", 300}};
 
-enum Badge : uint8_t { B_HATCH, B_ADULT, B_FAREWELL, B_FAMILY5, B_WALK5K, B_WALK100K, B_FRIEND, B_FRIENDS10, B_EGG2, B_HARVEST, B_MELON, B_FOCUS10, B_RICH, B_GAMES50, B_ALLGAMES, B_ALBUM4, B_ALBUM8, B_STARRY, B_HATS5, B_STREAK7, BADGES };
-static const char* const BADGE[BADGES] = {"First egg", "All grown up", "Bon voyage", "Five generations", "5,000 step day", "100,000 steps", "First friend", "Ten visits", "Egg for two", "Green fingers", "Star farmer", "Ten focus hours", "500 coins", "Fifty games", "Won every game", "Four adults met", "All eight adults", "A starry one", "Five hats", "Seven day streak"};
+enum Badge : uint8_t { B_HATCH, B_ADULT, B_FAREWELL, B_FAMILY5, B_WALK5K, B_WALK100K, B_FRIEND, B_FRIENDS10, B_EGG2, B_HARVEST, B_MELON, B_FOCUS10, B_RICH, B_GAMES50, B_ALLGAMES, B_ALBUM4, B_ALBUM8, B_STARRY, B_HATS5, B_STREAK7, B_HYBRID, BADGES };
+static const char* const BADGE[BADGES] = {"First egg", "All grown up", "Bon voyage", "Five generations", "5,000 step day", "100,000 steps", "First friend", "Ten visits", "Egg for two", "Green fingers", "Star farmer", "Ten focus hours", "500 coins", "Fifty games", "Won every game", "Four adults met", "All eight adults", "A starry one", "Five hats", "Seven day streak", "A whole new kind"};
 
 enum Task : uint8_t { T_WALK, T_GAMES, T_WIN, T_WATER, T_HARVEST, T_FAV, T_FOCUS, T_CLEAN, TASKS };
 struct TaskInfo { const char* text; uint8_t goal, pay; };
@@ -172,9 +172,9 @@ class Keeper {
   // ---- the family album ----
   void grew(uint8_t form) {
     if (form == critter::BLIP) badge(B_HATCH);
-    if (form < critter::FIRST_ADULT || form > critter::LAST_ADULT) return;
-    w.seen |= 1u << (form - critter::FIRST_ADULT); badge(B_ADULT); if (core->p.g.coat == critter::COATS - 1) badge(B_STARRY);
-    int n = count(w.seen); if (n >= 4) badge(B_ALBUM4); if (n >= 8) badge(B_ALBUM8);
+    int at = critter::adultIndex(form); if (at < 0) return;
+    w.seen |= 1u << at; if (at >= 8) badge(B_HYBRID); badge(B_ADULT); if (core->p.g.coat == critter::COATS - 1) badge(B_STARRY);
+    int n = count(w.seen & 0xFF); if (n >= 4) badge(B_ALBUM4); if (n >= 8) badge(B_ALBUM8);
   }
   void left(bool happy) {                                                  // it has moved out: into the family tree
     const pet::Pet& p = core->p; for (int i = 5; i > 0; i--) w.tree[i] = w.tree[i - 1];

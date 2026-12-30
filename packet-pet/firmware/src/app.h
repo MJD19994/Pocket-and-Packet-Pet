@@ -123,7 +123,7 @@ class App {
   critter::Look look() const { critter::Look k; k.g = core.p.g; k.hat = core.p.form == critter::PARCEL ? 0 : locker.k.hat; return k; }
   static void picture(visit::Hello& h, uint8_t kind, uint8_t form, const critter::Look& k) {
     memset(&h, 0, sizeof h); critter::Grid g; critter::draw(g, form, critter::HAPPY, 0, k); critter::toPortrait(g, h.pic);
-    strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g);
+    strncpy(h.name, critter::name(form), 11); h.kind = kind; h.form = form; memcpy(&h.g, &k.g, sizeof k.g); h.hat = k.hat;
   }
   void code(char* out) const { critter::Partner me; me.kind = 1; me.form = core.p.form; me.g = core.p.g; egg::write(me, out); }     // only for an adult
   void portrait(visit::Hello& h) const {                    // made once, at the start of a visit

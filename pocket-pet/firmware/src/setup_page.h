@@ -13,7 +13,7 @@ static const char PAGE[] = R"html(<!doctype html><html lang=en><meta charset=utf
 <style>select{font:inherit;width:100%;box-sizing:border-box;padding:11px;margin:4px 0;border-radius:8px;border:1px solid #303c54;background:#181f2e;color:inherit}</style>
 )html" SETUP_STYLE R"html(<h1>Pocket Pet</h1>
 <p>Lets the pet set its clock over your own WiFi. It joins for a few seconds when you switch it on, and once a night while it stays on, asks a public time server for the time, and turns WiFi off again.</p>
-<p>The password is saved encrypted. Someone who gets hold of the pet itself could still work it out, so a guest network is the better choice.</p>
+<p>The password is saved encrypted on the pet. Use Forget to delete it before you give the pet away.</p>
 <form method=post action=/save>
 )html" SETUP_PICK R"html(<label for=where>Time zone</label><select id=where></select>
 <p id=odd></p>

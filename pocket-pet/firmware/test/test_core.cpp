@@ -96,6 +96,15 @@ int main() {
     static char s[backup::TEXT + 1]; backup::write(a.core.p, a.home.w, s); Pet p; world::World w; CHECK(backup::read(s, p, w)); CHECK(!memcmp(&w, &a.home.w, sizeof w) && !memcmp(&p, &a.core.p, sizeof p));
     for (int i = 0; i < backup::TEXT; i++) { char was = s[i]; s[i] = was == '7' ? '8' : '7'; CHECK(!backup::read(s, p, w)); s[i] = was; } s[backup::TEXT - 1] = 0; CHECK(!backup::read(s, p, w)); }
 
+  { // Walking is only a task with a motion sensor, also for a pet that was saved with one. What is done stays done.
+    auto walk = [](const world::World& w) { int n = 0; for (int i = 0; i < 3; i++) { n += w.task[i] == world::T_WALK; for (int j = 0; j < i; j++) CHECK(w.task[i] != w.task[j]); } return n; };
+    int with = 0; for (int fitted = 0; fitted < 2; fitted++) { App a; a.hasSteps = fitted; a.begin(false, true, 31); for (int i = 0; i < 400; i++) { int n = walk(a.home.w); if (fitted) with += n; else CHECK(!n); a.home.newDay(); } }
+    CHECK(with > 100 && with < 200);
+    for (int seed = 0; seed < 200; seed++) for (int paid = 0; paid < 2; paid++) { App a; a.begin(false, true, seed); world::World old = a.home.w; int at = seed % 3; old.task[0] = world::T_WIN; old.task[1] = world::T_CLEAN; old.task[2] = world::T_FAV; old.task[at] = world::T_WALK; for (int i = 0; i < 3; i++) old.got[i] = 1; old.paid[at] = paid;
+      App b; b.core.p = a.core.p; b.home.w = old; b.begin(true, true, 1); CHECK(walk(b.home.w) == paid); for (int i = 0; i < 3; i++) if (i != at || paid) CHECK(b.home.w.task[i] == old.task[i] && b.home.w.got[i] == 1); else CHECK(b.home.w.got[i] == 0);
+      a.restore(a.core.p, old); CHECK(walk(a.home.w) == paid);
+      App c; c.hasSteps = true; c.core.p = a.core.p; c.home.w = old; c.begin(true, true, 1); CHECK(walk(c.home.w) == 1); } }
+
   // A child mashing buttons for weeks: nothing may crash, stick, or go out of range.
   srand(1); Canvas cv; const int MODES = App::LEFT_HOME + 1; long modes[MODES] = {0}, stuck = 0;
   for (int run = 0; run < 16; run++) {

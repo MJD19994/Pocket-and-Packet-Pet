@@ -42,8 +42,8 @@ class App {
   bool momentFits() const { return moment == M_LEAVE ? mode == LEFT_HOME : moment == M_MEET ? mode == MET : moment && mode == MAIN && core.alive(); }
   bool showing() const { return momentAt && momentFits(); }
   void begin(bool restored, bool timeKnown, uint32_t seed) {
-    home.core = &core;
-    if (!restored) { home.fresh(seed); core.hatchNew(seed, 12 * 60); home.w.birthM = home.w.birthD = 0; }
+    home.core = &core; home.walks = hasSteps;
+    if (!restored) { home.fresh(seed); core.hatchNew(seed, 12 * 60); home.w.birthM = home.w.birthD = 0; } else home.sensor(hasSteps);
     lastForm = core.p.form; after = MAIN; moment = M_NONE; momentAt = 0;
     if (timeKnown) home.w.setupLeft = 0;
     if (home.w.setupLeft) askTime(); else { mode = MAIN; fixTime = !timeKnown; }
@@ -55,7 +55,7 @@ class App {
   int unsaved() const { return sinceSave; }                             // minutes lived since the last full save
   void saved() { sinceSave = 0; }
   // A backup's clock stopped when it was made, so the running clock stays.
-  void restore(pet::Pet p, world::World w) { const world::World& o = home.w; p.clock = core.p.clock; w.year = o.year; w.month = o.month; w.day = o.day; w.setupLeft = o.setupLeft; core.p = p; home.w = w; }
+  void restore(pet::Pet p, world::World w) { const world::World& o = home.w; p.clock = core.p.clock; w.year = o.year; w.month = o.month; w.day = o.day; w.setupLeft = o.setupLeft; core.p = p; home.w = w; home.sensor(hasSteps); }
   // Nothing on the board keeps time while it is switched off, so for a moment after power-up B on the home screen sets the clock.
   bool canFixTime() const { return fixTime && !netBusy() && mode == MAIN && sel == 8 && core.alive(); }
   // Games and scenes need smooth frames; everything else redraws twice a second.

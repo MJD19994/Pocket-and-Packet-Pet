@@ -87,13 +87,13 @@ class Keeper {
   World w{}; pet::Core* core = nullptr;
   uint8_t news = 255;                                                      // a badge just earned, for the screen to show
   uint16_t focusLeft = 0;                                                  // minutes, not saved
-  bool alarmRinging = false, focusDone = false;
+  bool alarmRinging = false, focusDone = false, walks = false;               // walks: a motion sensor is fitted, so walking can be a task
 
   void fresh(uint32_t seed) {
     memset(&w, 0, sizeof w); w.magic = MAGIC; w.version = 2; w.setupLeft = 1; w.coins = 30; w.year = 2027; w.month = 1; w.day = 1; w.hats = 1; w.rooms = 1; w.alarmAt = 7 * 60;
     w.pantry[0] = 2; w.seeds[0] = 2; w.rng = seed ? seed : 1; deal();
   }
-  uint32_t rnd(uint32_t n) { w.rng ^= w.rng << 13; w.rng ^= w.rng >> 17; w.rng ^= w.rng << 5; return w.rng % n; }
+  uint32_t rnd(uint32_t n) { if (!w.rng) w.rng = 1; w.rng ^= w.rng << 13; w.rng ^= w.rng >> 17; w.rng ^= w.rng << 5; return w.rng % n; }
   void earn(int n) { w.coins = w.coins + n > COINS_MAX ? COINS_MAX : w.coins + n; if (w.coins >= 500) badge(B_RICH); }
   void badge(uint8_t b) { if (w.badges >> b & 1) return; w.badges |= 1u << b; news = b; earn(5); }
   int count(uint32_t bits) const { int n = 0; for (; bits; bits &= bits - 1) n++; return n; }
@@ -120,7 +120,9 @@ class Keeper {
     w.dayDone = 0; w.steps = 0; w.stepCoins = 0; deal();
     if (special() != ORDINARY) { earn(20); if (w.pantry[6] < 99) w.pantry[6]++; }    // a present on special days
   }
-  void deal() { for (int i = 0; i < 3; i++) { bool again; do { w.task[i] = rnd(TASKS); again = false; for (int j = 0; j < i; j++) again |= w.task[j] == w.task[i]; } while (again); w.got[i] = w.paid[i] = 0; } }
+  void pick(int i) { bool again; do { w.task[i] = rnd(TASKS); again = w.task[i] == T_WALK && !walks; for (int j = 0; j < 3; j++) again |= j != i && w.task[j] == w.task[i]; } while (again); w.got[i] = w.paid[i] = 0; }
+  void deal() { for (uint8_t& t : w.task) t = TASKS; for (int i = 0; i < 3; i++) pick(i); }
+  void sensor(bool fitted) { walks = fitted; if (!walks) for (int i = 0; i < 3; i++) if (w.task[i] == T_WALK && !w.paid[i]) pick(i); }   // without one, a walk from an older save makes way
   void did(Task t, int n = 1) {
     for (int i = 0; i < 3; i++) if (w.task[i] == t && !w.paid[i]) {
       int g = w.got[i] + n; w.got[i] = g > TASK[t].goal ? TASK[t].goal : g;

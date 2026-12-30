@@ -45,9 +45,12 @@ static bool load() {
   if (prefs.getBytesLength("world") != sizeof w || prefs.getBytes("world", &w, sizeof w) != sizeof w || !world::valid(w)) return false;
   app.core.p = p; app.home.w = w; return true;
 }
+// A full save is made every 15 minutes and after everything you do. In between only the number of minutes since then is stored,
+// which wears the flash far less, so that switching off loses no more than a minute.
+static void keepMinutes(int n) { static int last = -1; if (n != last) { prefs.putUChar("since", n); last = n; } }
 static void save() {
   app.core.p.sum = pet::checksum(app.core.p); app.home.w.sum = world::checksum(app.home.w);
-  prefs.putBytes("pet", &app.core.p, sizeof(pet::Pet)); prefs.putBytes("world", &app.home.w, sizeof(world::World));
+  prefs.putBytes("pet", &app.core.p, sizeof(pet::Pet)); prefs.putBytes("world", &app.home.w, sizeof(world::World)); app.saved(); keepMinutes(0);
 }
 
 // ---- commands over USB: save, load <text>, time 2027-01-31 18:05 -----------------
@@ -55,7 +58,7 @@ static void command(const String& s) {
   if (s == "save") { char out[backup::TEXT + 1]; save(); backup::write(app.core.p, app.home.w, out); Serial.printf("load %s\n", out); }
   else if (s.startsWith("load ")) {
     pet::Pet p; world::World w;
-    if (backup::read(s.c_str() + 5, p, w)) { app.core.p = p; app.home.w = w; save(); Serial.println("Restored."); Serial.flush(); delay(200); ESP.restart(); }
+    if (backup::read(s.c_str() + 5, p, w)) { app.restore(p, w); save(); Serial.println("Restored."); Serial.flush(); delay(200); ESP.restart(); }
     else Serial.println("That backup is damaged or from another version. Nothing changed.");
   } else if (s.startsWith("time ")) {
     int y, mo, d, h, mi;

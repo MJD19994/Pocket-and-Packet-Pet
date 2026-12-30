@@ -248,7 +248,7 @@ class ColourApp : public App {
     else {
       snprintf(s, 8, "%02d:%02d", p.clock / 60, p.clock % 60); pill(c, 3, s, CREAM); int n = 0; { char q[8]; n = snprintf(q, 8, "%d", w.coins) * 12 + 28; } c.card(274 - n, 3, n, 19, 9, DARK, 24); purse(c, 267, 6, SUN);
     }
-    if (sel < 8) pill(c, 149, N[sel], SUN); else if (home.focusLeft) { snprintf(s, 24, "focus %d min", home.focusLeft); pill(c, 149, s, CREAM); }
+    if (sel < 8) pill(c, 149, N[sel], SUN); else if (home.focusLeft) { snprintf(s, 24, "focus %d min", home.focusLeft); pill(c, 149, s, CREAM); } else if (canFixTime()) pill(c, 149, "B = fix the clock", CREAM);
     if (core.call() != pet::NONE) { if (tick & 1) art(c, 48, 3, colour::BELL, 9, 3); }
     else { bool ripe = false, dry = false; for (const world::Plot& q : w.plot) { ripe |= home.ripe(q); dry |= q.crop && !home.ripe(q) && !q.water; } if (ripe) food(c, 48, 2, 0, 2); else if (dry) art(c, 50, 4, colour::DROP, 8, 2); }
   }

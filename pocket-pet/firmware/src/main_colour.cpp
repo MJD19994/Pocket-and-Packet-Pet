@@ -53,10 +53,11 @@ static void nap(uint32_t ms) {
 }
 
 static void chargeMe() {                                      // battery nearly empty: say so, then sleep until it is charged
-  save(); if (glow == OFF) lcd.on();
+  save(); uint32_t since = millis(); if (glow == OFF) lcd.on();
   canvas.clear(rgb(0x241838)); canvas.centre(52, "Charge me", rgb(0xFFD84A), 4); canvas.centre(104, "I am safely saved", rgb(0xFFF4DC)); lcd.show(canvas); lcd.setBrightness(LIGHT_DIM);
   delay(5000); lcd.off();
   do nap(60000); while (batteryVolts() < BAT_LOW_V && !Serial.isPlugged());
+  app.stoodStill((millis() - since) / 60000); save();
   ESP.restart();
 }
 
@@ -75,6 +76,7 @@ void setup() {
   extras::Time t; bool timeKnown = extras::readClock(t);
   app.hasClock = extras::clockChip != 0; app.hasSteps = extras::motion != 0;
   app.begin(old, timeKnown, esp_random());
+  if (old) app.catchUp(prefs.getUChar("since", 0));           // carry on from where it was switched off
   if (timeKnown) app.setTime(t.year, t.month, t.day, t.minutes);
   bool ok = lcd.on(); draw(millis()); lcd.setBrightness(LIGHT_FULL); glow = FULL;
   Serial.printf("Pocket Pet: %s, screen %s, battery %.2f V, step counter %s, clock chip %s\n", old ? "welcome back" : "a new egg", ok ? "ok" : "FAILED", batteryVolts(), app.hasSteps ? "yes" : "no", app.hasClock ? "yes" : "no");
@@ -121,6 +123,7 @@ void loop() {
   if (glow != OFF && now - drawnAt >= (app.fast() ? 33u : 66u)) { drawnAt = now; draw(now); }
   if (app.tune != App::T_NONE) { App::Tune t = app.tune; app.tune = App::T_NONE; play(t); }
   if (app.dirty) { app.dirty = false; save(); }
+  keepMinutes(app.unsaved());
 
   if (glow == OFF && !usb && !held && !radioOn) { now = millis(); int32_t left = minuteAt - now; if (left > 0) nap(left + 2); }
   else delay(4);

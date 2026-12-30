@@ -16,6 +16,7 @@ static void menu(int i) { home(); key('b'); key('a', i); key('b'); }
 static void place(int i) { home(); key('c'); key('a', i); key('b'); }
 int main(int, char** v) {
   dir = v[1]; a.begin(false, false, 77); auto& p = a.core.p; auto& w = a.home.w; p.clock = 9 * 60 + 41; w.year = 2027; w.month = 4; w.day = 18; shot("clock"); key('c'); shot("date"); key('c'); shot("egg", 2);
+  { ColourApp was = a; a.begin(true, false, 1); a.home.w.room = 1; shot("after_power_off", 2); a = was; }
   p.g = {1, 2, 1, 0}; w.hats = 0x1ff; w.rooms = 63; w.coins = 184; w.birthM = 4; w.birthD = 2; a.hasSteps = true; w.steps = 4210; a.batteryPct = 82;
   auto be = [&](int s, int f, int room = 0, int hat = 0) { p.stage = s; p.form = f; p.hunger = 3; p.happy = 3; p.manners = 2; p.weight = 24; p.age = 5 * 1440 + 200; w.room = room; w.hat = hat; };
   be(pet::S_BABY, critter::BLIP); shot("baby"); be(pet::S_CHILD, critter::NUBBIN, 1); shot("child", 4); be(pet::S_TEEN, critter::SPROUT, 2); shot("teen", 6);

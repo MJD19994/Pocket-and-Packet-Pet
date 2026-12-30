@@ -48,7 +48,7 @@ struct World {
   uint16_t hats, rooms; uint8_t hat, room, knowsFavourite, alarmOn; uint16_t alarmAt, streak;
   Plot plot[PLOTS];
   uint8_t task[3], got[3], paid[3], dayDone, birthM, birthD, seen8; uint16_t hopBest;
-  uint32_t badges, steps, stepsAll; uint16_t stepCoins, focusMin, games, wonMask, visits, spare;
+  uint32_t badges, steps, stepsAll; uint16_t stepCoins, focusMin, games, wonMask, visits, setupLeft;    // setupLeft: 1 until the clock and date have been set for the first time
   Ancestor tree[6]; uint32_t rng, sum;
 };
 constexpr uint32_t MAGIC = 0x50574F31;
@@ -73,7 +73,7 @@ class Keeper {
   bool alarmRinging = false, focusDone = false;
 
   void fresh(uint32_t seed) {
-    memset(&w, 0, sizeof w); w.magic = MAGIC; w.version = 1; w.coins = 30; w.year = 2027; w.month = 1; w.day = 1; w.hats = 1; w.rooms = 1; w.alarmAt = 7 * 60;
+    memset(&w, 0, sizeof w); w.magic = MAGIC; w.version = 1; w.setupLeft = 1; w.coins = 30; w.year = 2027; w.month = 1; w.day = 1; w.hats = 1; w.rooms = 1; w.alarmAt = 7 * 60;
     w.pantry[0] = 2; w.seeds[0] = 2; w.rng = seed ? seed : 1; deal();
   }
   uint32_t rnd(uint32_t n) { w.rng ^= w.rng << 13; w.rng ^= w.rng >> 17; w.rng ^= w.rng << 5; return w.rng % n; }
@@ -95,6 +95,10 @@ class Keeper {
   }
   void midnight() {
     if (++w.day > monthDays(w.year, w.month)) { w.day = 1; if (++w.month > 12) { w.month = 1; if (w.year < 2099) w.year++; } }
+    newDay();
+  }
+  uint32_t date() const { return w.year * 512u + w.month * 32 + w.day; }     // only for telling which of two dates is later
+  void newDay() {
     if (w.dayDone) { if (++w.streak >= 7) badge(B_STREAK7); } else w.streak = 0;
     w.dayDone = 0; w.steps = 0; w.stepCoins = 0; deal();
     if (special() != ORDINARY) { earn(20); if (w.pantry[6] < 99) w.pantry[6]++; }    // a present on special days

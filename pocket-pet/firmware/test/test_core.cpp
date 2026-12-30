@@ -110,6 +110,43 @@ int main() {
   }
   CHECK(stuck == 0); for (int i = 0; i < MODES; i++) { if (!modes[i]) printf("mode %d never reached\n", i); CHECK(modes[i] > 0); }
 
+  { // Switched off and on again. The clock is asked for once, at the first setup, and never again.
+    Keys A, B, C, none; A.a = B.b = C.c = true; uint32_t t = 1000;
+    struct Flash { Pet p; world::World w; int since; } f;
+    auto keep = [&](App& a) { if (a.dirty) { a.dirty = false; a.saved(); a.core.p.sum = checksum(a.core.p); a.home.w.sum = world::checksum(a.home.w); f.p = a.core.p; f.w = a.home.w; } f.since = a.unsaved(); };   // as in main.cpp
+    auto boot = [&](App& a) { a = App(); CHECK(valid(f.p) && world::valid(f.w)); a.core.p = f.p; a.home.w = f.w; a.begin(true, false, 1); a.catchUp(f.since); t = 1000; };
+    static App a, b; a = App(); a.begin(false, false, 21); CHECK(a.mode == App::SET_CLOCK); a.dirty = true; keep(a);
+    for (int i = 0; i < 40; i++) { a.minute(); keep(a); }
+    boot(b); CHECK(b.mode == App::SET_CLOCK);                                  // setup was not finished: ask again
+    b.update(C, t += 100); CHECK(b.mode == App::SET_DATE); keep(b); boot(a); CHECK(a.mode == App::SET_CLOCK);
+    a.core.p.clock = 9 * 60; a.update(C, t += 100); a.update(C, t += 100); CHECK(a.mode == App::MAIN && !a.home.w.setupLeft); keep(a);
+    for (int off = 0; off < 3000; off++) {                                     // the switch at every kind of moment, over many days
+      int n = 1 + rand() % 47; for (int i = 0; i < n; i++) { a.minute(); a.tune = App::T_NONE; if (rand() % 20 == 0) { a.core.clean(); a.core.meal(); a.dirty = true; } keep(a); }
+      if (!a.core.alive()) { a.core.hatchNew(off + 1, a.core.p.clock); a.mode = App::MAIN; a.dirty = true; keep(a); }
+      boot(b); CHECK(b.mode == App::MAIN || b.mode == App::LEFT_HOME); CHECK(b.tune == App::T_NONE && !b.home.alarmRinging);
+      CHECK(b.core.p.clock == a.core.p.clock && b.core.p.age == a.core.p.age && b.home.date() == a.home.date());
+      CHECK(b.core.p.hunger == a.core.p.hunger && b.core.p.asleep == a.core.p.asleep && b.core.p.stage == a.core.p.stage && b.core.p.poop == a.core.p.poop && b.home.w.coins == a.home.w.coins);
+      a = b; a.home.core = &a.core; keep(a);
+    }
+    // Just after power-up B sets the clock, then the date. Neither ages or feeds the pet, and it wakes up when it is day.
+    Core& c = a.core; c.p.gone = HOME; c.p.stage = S_ADULT; c.p.form = critter::LOPPER; c.p.age = 5 * 1440; c.p.hunger = c.p.happy = 4; c.p.sick = c.p.paused = 0; c.p.clock = 21 * 60 + 59; a.mode = App::MAIN; a.minute(); CHECK(c.p.asleep);
+    a.home.w.year = 2027; a.home.w.month = 4; a.home.w.day = 30; a.home.w.dayDone = 1; a.home.w.streak = 2; a.home.w.steps = 99; a.home.news = 255; a.dirty = true; keep(a); boot(b);
+    CHECK(b.canFixTime()); uint32_t age = b.core.p.age; int food = b.core.p.hunger; b.update(B, t += 100); CHECK(b.mode == App::SET_CLOCK);
+    for (int i = 0; i < 10; i++) b.update(A, t += 100);
+    b.update(C, t += 100); CHECK(b.mode == App::SET_DATE); b.home.w.month = 5; b.home.w.day = 1; b.update(C, t += 100);
+    CHECK(b.mode == App::MAIN && !b.canFixTime() && b.clockSet && b.core.p.clock == 8 * 60 && b.core.p.age == age && b.core.p.hunger == food);
+    CHECK(b.home.w.streak == 3 && !b.home.w.dayDone && !b.home.w.steps && b.home.w.day == 1 && b.home.w.month == 5);   // a new day, once
+    b.minute(); CHECK(!b.core.p.asleep && b.core.p.age == age + 1);
+    b.update(B, t += 100); CHECK(b.mode == App::MAIN); b.update(C, t += 100);                         // B is back to its normal job
+    boot(b); b.update(A, t += 100); CHECK(!b.canFixTime()); b.update(C, t += 100); CHECK(b.canFixTime()); b.update(none, App::FIX_TIME_MS + 1); CHECK(!b.canFixTime());
+    // Settings still changes one of them, and an unchanged date is not a new day.
+    b.home.w.streak = 5; b.mode = App::PLACES; for (int i = 0; i < 10; i++) b.update(A, t += 100); b.update(B, t += 100); CHECK(b.mode == App::SETTINGS); b.update(A, t += 100); b.update(B, t += 100); CHECK(b.mode == App::SET_DATE); b.update(C, t += 100); CHECK(b.home.w.streak == 5);
+    // Empty battery for two days, then charged: the clock moved on, the pet did not.
+    Pet q = b.core.p; uint32_t d = b.home.date(); b.stoodStill(2 * 1440 + 30); CHECK(b.core.p.clock == (q.clock + 30) % 1440 && b.core.p.age == q.age && b.core.p.hunger == q.hunger && b.home.date() > d);
+    // A backup brings the pet back but not its old clock.
+    Pet op = b.core.p; op.clock = 5; op.age = 77; world::World ow = b.home.w; ow.year = 2026; ow.coins = 1234; int was = b.core.p.clock; b.restore(op, ow); CHECK(b.core.p.clock == was && b.core.p.age == 77 && b.home.w.year == 2027 && b.home.w.coins == 1234);
+    puts("3000 power cuts: same pet, same clock"); }
+
   // Rubbish from the radio must be refused.
   App a; a.begin(false, true, 3); visit::Hello good; a.portrait(good); visit::seal(good); visit::Hello out; uint8_t buf[256];
   for (int i = 0; i < 200000; i++) { int n = rand() % 251; for (int j = 0; j < n; j++) buf[j] = rand(); CHECK(!visit::open(buf, n, out)); }

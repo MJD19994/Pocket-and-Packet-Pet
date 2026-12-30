@@ -17,6 +17,7 @@ class App {
  public:
   enum Mode : uint8_t { SET_CLOCK, SET_DATE, MAIN, FEED, LIGHTS, GAMES, GUESS, HOP, CATCH, ECHO, STOP, HILO, STATS, PLACES, GARDEN, SHOP, WARDROBE, DECOR, ALBUM, BADGE_LIST, TODAY, FOCUS, ALARM, FAMILY, SETTINGS, SCENE, VISIT_MENU, VISIT, MET, NEWS, RINGING, LEFT_HOME };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_CALL, T_WIN, T_LOSE, T_GROW, T_BYE, T_ALARM, T_DO, T_MI, T_SO };
+  static constexpr int SAVE_EVERY = 15; static constexpr uint32_t FIX_TIME_MS = 20000;
   pet::Core core; world::Keeper home;
   Mode mode = MAIN;
   Tune tune = T_NONE;                 // main.cpp plays it and sets it back to T_NONE
@@ -29,15 +30,26 @@ class App {
     home.core = &core;
     if (!restored) { home.fresh(seed); core.hatchNew(seed, 12 * 60); home.w.birthM = home.w.birthD = 0; }
     lastForm = core.p.form; after = MAIN;
-    if (timeKnown) mode = MAIN; else { mode = SET_CLOCK; setup = true; }
+    if (timeKnown) home.w.setupLeft = 0;
+    if (home.w.setupLeft) askTime(); else { mode = MAIN; fixTime = !timeKnown; }
   }
+  // After a power-off the pet carries on from its last save. These are the minutes it lived between that save and the switch.
+  void catchUp(int minutes) { for (int i = 0; i < minutes && i < SAVE_EVERY && !home.w.setupLeft; i++) minute(); tune = T_NONE; home.alarmRinging = false; }
+  // For a while it stood still with an empty battery: only the clock moves on.
+  void stoodStill(uint32_t minutes) { while (minutes--) { core.p.clock = (core.p.clock + 1) % 1440; if (!core.p.clock) home.midnight(); } }
+  int unsaved() const { return sinceSave; }                             // minutes lived since the last full save
+  void saved() { sinceSave = 0; }
+  // A backup's clock stopped when it was made, so the running clock stays.
+  void restore(pet::Pet p, world::World w) { const world::World& o = home.w; p.clock = core.p.clock; w.year = o.year; w.month = o.month; w.day = o.day; w.setupLeft = o.setupLeft; core.p = p; home.w = w; }
+  // Nothing on the board keeps time while it is switched off, so for a moment after power-up B on the home screen sets the clock.
+  bool canFixTime() const { return fixTime && mode == MAIN && sel == 8 && core.alive(); }
   // Games and scenes need smooth frames; everything else redraws twice a second.
   bool fast() const { return (mode >= GUESS && mode <= HILO) || mode == SCENE || mode == VISIT || mode == MET || mode == NEWS || mode == RINGING; }
 
   void minute() {
     pet::Call before = core.call(); bool wasHome = core.alive();
     core.minute(); home.minute();
-    if (++sinceSave >= 15) { sinceSave = 0; dirty = true; }
+    if (++sinceSave >= SAVE_EVERY) { sinceSave = 0; dirty = true; }
     if (core.p.form != lastForm) { lastForm = core.p.form; tune = T_GROW; dirty = true; if (core.p.stage == pet::S_BABY) { home.w.birthM = home.w.month; home.w.birthD = home.w.day; } home.grew(lastForm); }
     if (wasHome && !core.alive()) { tune = T_BYE; dirty = true; home.left(core.p.gone == pet::EXPLORER); mode = LEFT_HOME; wantVisit = false; home.focusLeft = 0; }
     pet::Call now = core.call();
@@ -47,7 +59,7 @@ class App {
   void setTime(int year, int month, int day, int minutes) {
     world::World& w = home.w; if (year < 2026 || year > 2099 || month < 1 || month > 12 || day < 1 || day > world::monthDays(year, month) || minutes < 0 || minutes >= 1440) return;
     if (w.year != year || w.month != month || w.day != day) home.midnight();
-    w.year = year; w.month = month; w.day = day; core.p.clock = minutes; dirty = true;
+    w.year = year; w.month = month; w.day = day; core.p.clock = minutes; w.setupLeft = 0; fixTime = false; dirty = true;
   }
   void steps(uint32_t n) { home.walked(n); }
 
@@ -69,6 +81,7 @@ class App {
   void update(Keys k, uint32_t now) {
     now_ = now;
     if (k.any()) lastKey = now;
+    if (fixTime && now > FIX_TIME_MS) fixTime = false;
     pet::Pet& p = core.p; world::World& w = home.w;
     bool playing = mode >= GUESS && mode <= HILO;
     if (home.alarmRinging && !playing) { home.alarmRinging = false; mode = RINGING; t0 = now; ringAt = 0; }
@@ -78,7 +91,7 @@ class App {
       case SET_CLOCK:
         if (k.a) p.clock = (p.clock + 60) % 1440;
         if (k.b) p.clock = p.clock / 60 * 60 + (p.clock % 60 + 1) % 60;
-        if (k.c) { if (setup) { mode = SET_DATE; item = 0; } else { go(after); clockSet = true; } dirty = true; }
+        if (k.c) { if (setup) askDate(); else { go(after); clockSet = true; } dirty = true; }
         break;
       case SET_DATE:
         if (k.a) item = (item + 1) % 3;
@@ -88,13 +101,13 @@ class App {
           if (item == 2) w.day = w.day % world::monthDays(w.year, w.month) + 1;
           if (w.day > world::monthDays(w.year, w.month)) w.day = world::monthDays(w.year, w.month);
         }
-        if (k.c) { setup = false; go(after); clockSet = dirty = true; }
+        if (k.c) { if (!w.setupLeft && home.date() > dateWas) home.newDay(); w.setupLeft = 0; setup = fixTime = false; go(after); clockSet = dirty = true; }
         break;
       case MAIN:
         if (!core.alive()) { mode = LEFT_HOME; break; }
         if (k.a) { sel = (sel + 1) % 9; tune = T_CLICK; }               // 8 = nothing selected
         if (k.c) { if (sel != 8) sel = 8; else { go(PLACES); tune = T_CLICK; } }
-        if (k.b) choose();
+        if (k.b) { if (canFixTime()) { askTime(); after = MAIN; tune = T_CLICK; break; } choose(); }
         if (sel != 8 && now - lastKey > 12000) sel = 8;
         break;
       case PLACES:
@@ -178,7 +191,7 @@ class App {
         if (k.c) { go(PLACES); dirty = true; }
         if (k.b) {
           if (item == 0) { go(SET_CLOCK); after = SETTINGS; }
-          else if (item == 1) { mode = SET_DATE; item = 0; after = SETTINGS; }
+          else if (item == 1) { askDate(); after = SETTINGS; }
           else if (item == 2) p.relaxed ^= 1;
           else if (item == 3) p.sound ^= 1;
           else p.paused ^= 1;
@@ -317,16 +330,18 @@ class App {
   static constexpr int PLACE_COUNT = 11;
   static constexpr Place PLACE[PLACE_COUNT] = {{"Today's tasks", TODAY}, {"Garden", GARDEN}, {"Shop", SHOP}, {"Wardrobe", WARDROBE}, {"Rooms", DECOR}, {"Album", ALBUM}, {"Badges", BADGE_LIST}, {"Family tree", FAMILY}, {"Focus timer", FOCUS}, {"Alarm clock", ALARM}, {"Settings", SETTINGS}};
   static constexpr const char* GAME[world::GAME_COUNT] = {"Which way?", "Hop!", "Fruit catch", "Echo", "Stop the star", "Higher, lower"};
-  Mode after = MAIN; What what = SC_NO; bool setup = false, picking = false, courting = false, family = false, loved = false;
+  Mode after = MAIN; What what = SC_NO; bool setup = false, fixTime = false, picking = false, courting = false, family = false, loved = false;
   uint8_t sel = 8, item = 0, round = 0, wins = 0, step = 0, dirSaid = 0, dirPet = 0, lastForm = 0, seed = 0, newsBadge = 0, giving = 255;
   int8_t gift = -1, eating = -1; uint8_t rows[32]; int won = 0;
-  uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; int sinceSave = 0; char noteText[28] = "";
+  uint32_t t0 = 0, now_ = 0, lastKey = 0, ringAt = 0, noteUntil = 0; uint32_t dateWas = 0; int sinceSave = 0; char noteText[28] = "";
   visit::Hello guest{}; bool cheered = false;
   float hy = 0, hv = 0, ox = 0, speed = 0; uint32_t gameT = 0; int score = 0;                           // hop
   float fx[2] = {0}, fy[2] = {0}; uint8_t lane = 1, kind[2] = {0}, missed = 0;                            // catch
   uint8_t song[12] = {0}, songLen = 0, songAt = 0; uint32_t noteAt = 0;                                   // echo
   float barX = 0; uint8_t card = 0, nextCard = 0;                                                         // stop, higher or lower
 
+  void askTime() { go(SET_CLOCK); setup = true; }                         // the clock, then the date
+  void askDate() { go(SET_DATE); dateWas = home.date(); if (!home.w.setupLeft) item = 2; }   // later on it is mostly the day that is wrong
   void go(Mode m) { mode = m; item = 0; picking = false; noteUntil = 0; if (m == MAIN) sel = 8; }
   void note(const char* s, bool ok) { strncpy(noteText, s, 23); noteText[23] = 0; noteUntil = now_ + 1500; if (!noteUntil) noteUntil = 1; tune = ok ? T_OK : T_NO; dirty = dirty || ok; }
   void scene(What w) {
@@ -505,6 +520,7 @@ class App {
       snprintf(s, 8, "%02d:%02d", p.clock / 60, p.clock % 60); c.centre(26, s, 1, ink);
       snprintf(s, 8, "%d", home.w.coins); int n = Canvas::width(s); c.text(141 - n, 26, s, 1, ink); c.icon(132 - n, 27, COIN, 6, 1, ink);
       if (home.focusLeft) { snprintf(s, 16, "focus %d", home.focusLeft); c.centre(38, s, 1, ink); }
+      else if (canFixTime()) c.centre(38, "B = fix the clock", 1, ink);
     }
     if (core.call() != pet::NONE) { if (tick & 1) c.icon(4, 24, BELL, 7, 2, ink); }
     else { bool ripe = false, dry = false; for (const world::Plot& q : home.w.plot) { ripe |= home.ripe(q); dry |= q.crop && !home.ripe(q) && !q.water; } if (ripe) c.icon(4, 26, FOOD_ART[0], 10, 1, ink); else if (dry) c.icon(6, 28, DROP, 5, 1, ink); }

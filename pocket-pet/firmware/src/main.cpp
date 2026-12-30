@@ -39,6 +39,7 @@ void setup() {
   extras::Time t; bool timeKnown = extras::readClock(t);
   app.hasClock = extras::clockChip != 0; app.hasSteps = extras::motion != 0;
   app.begin(old, timeKnown, esp_random());
+  if (old) app.catchUp(prefs.getUChar("since", 0));           // carry on from where it was switched off
   if (timeKnown) app.setTime(t.year, t.month, t.day, t.minutes);
   Serial.printf("Pocket Pet: %s, battery %.2f V, step counter %s, clock chip %s\n", old ? "welcome back" : "a new egg", batteryVolts(), app.hasSteps ? "yes" : "no", app.hasClock ? "yes" : "no");
 }
@@ -54,8 +55,9 @@ void loop() {
     app.batteryPct = v > 2.5f ? percent(v) : -1;              // below 2.5 V: no battery or no divider fitted
     app.lowBattery = v > 2.5f && v < BAT_LOW_V;
     if (v > 2.5f && v < BAT_STOP_V && !usb && !radioOn) {
-      save(); canvas.clear(); canvas.centre(60, "Charge me", 2); canvas.centre(90, "I am safely saved"); lcd.push(canvas);
+      save(); uint32_t since = millis(); canvas.clear(); canvas.centre(60, "Charge me", 2); canvas.centre(90, "I am safely saved"); lcd.push(canvas);
       do { nap(900); lcd.push(canvas); if (millis() - batteryAt > 60000) { batteryAt = millis(); v = batteryVolts(); } } while (v < BAT_LOW_V);
+      app.stoodStill((millis() - since) / 60000); save();
       ESP.restart();
     }
   }
@@ -83,6 +85,7 @@ void loop() {
   lcd.push(canvas);
   if (app.tune != App::T_NONE) { App::Tune t = app.tune; app.tune = App::T_NONE; play(t); }
   if (app.dirty) { app.dirty = false; save(); }
+  keepMinutes(app.unsaved());
 
   bool pressed = btnA.down || btnB.down || btnC.down;
   bool awake = app.fast() || radioOn || pressed || (int32_t)(busyUntil - now) > 0 || Serial.isPlugged();   // on USB it stays awake so it can be reflashed

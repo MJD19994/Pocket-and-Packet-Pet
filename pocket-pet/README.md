@@ -119,9 +119,7 @@ The pet then joins your WiFi for a few seconds each time you switch it on, and a
 It asks a public time server for the time and turns WiFi off again. Daylight saving is handled.
 Away from home it carries on from where its clock stopped, and **B** on the home screen corrects it.
 
-Your WiFi password is saved encrypted on the pet, with a key made from numbers inside that one chip, so a copy of the flash alone does not reveal it.
-Someone with the pet itself and the know-how could recover it, so use **Forget** on the same screen to delete it before you give the pet away.
-The network name is not encrypted. Pocket Pet Lite does not have WiFi time.
+Your WiFi password is saved encrypted on the pet. Use **Forget** to delete it before you give the pet away. Pocket Pet Lite does not have WiFi time.
 
 # Pocket Pet Lite (black and white)
 

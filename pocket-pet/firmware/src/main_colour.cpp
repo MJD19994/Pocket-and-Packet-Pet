@@ -78,7 +78,7 @@ static void chargeMe() {                                      // battery nearly 
 
 void setup() {
   setCpuFrequencyMhz(160);
-  Serial.begin(115200);
+  Serial.setRxBufferSize(2048); Serial.begin(115200);          // room for a pasted backup
   for (uint8_t pin : {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C}) pinMode(pin, INPUT_PULLUP);
   board.begin();
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);

@@ -44,7 +44,7 @@ There is no deauth, jamming, password capture, cracking or keystroke injection c
 | **Checkup** | Finds devices on your own network, tries 15 risky services, gives a grade and what to fix, and remembers past results | Yes, on your own network |
 | **Dojo** | Quiz with 12 kinds of question, daily ten, bit trainer, and Firewall, a game of allow or block | No |
 | **Toolbox** | Tag watch, channel meter, my devices, alert log, passphrase maker, find a signal, Fix-it page | Only what the tool needs |
-| **Visit** | Meets another pet nearby | A short hello |
+| **Visit** | Meets another pet nearby. Two grown pets can merge, and the next fork takes after both. A pet on v0.4 can only visit pets that are also on v0.4 | A short hello |
 
 **Guard stays on** when you go back to the home screen, until you stop it with **B** on its own screen. It pauses while another job needs the radio, then carries on.
 It keeps the pet awake, so it uses more battery, and it stops below 15% unless the pet is charging. After a restart you start it again yourself.

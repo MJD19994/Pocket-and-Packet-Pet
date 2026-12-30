@@ -1,4 +1,5 @@
 // app.cpp - all the drawing for Packet Pet
+#include "version.h"
 #include "app.h"
 
 static constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return (r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3; }
@@ -204,7 +205,7 @@ void App::draw(LGFX_Sprite& g, uint32_t now) {
       snprintf(s, sizeof s, "forks: %d", locker.k.forks); put(g, s, 312, 134, VIOLET, MID, lgfx::top_right); foot(g, "any button: back"); break;
     }
     case SETTINGS: {
-      head(g, "Settings", DIM); snprintf(s, sizeof s, "Brightness: %d%%", p.bright * 100 / 240); char b[24]; strcpy(b, s);
+      head(g, "Settings", DIM); put(g, PET_VERSION, 312, 6, DIM, MID, lgfx::top_right); snprintf(s, sizeof s, "Brightness: %d%%", p.bright * 100 / 240); char b[24]; strcpy(b, s);
       const char* L[5] = {gear->hasWifi() ? "Change my WiFi" : "Set up my WiFi", sure && row == 1 ? "Press B again to forget it" : "Forget my WiFi", p.sound ? "Sound: on" : "Sound: off", b, sure && row == 4 ? "Press B again: new parcel" : "Start over"};
       for (int i = 0; i < 5; i++) { int y = 30 + i * 24; if (i == row) g.fillRoundRect(10, y - 2, 300, 21, 5, PANEL); put(g, L[i], 22, y, i == row ? GREEN : TEXT); }
       foot(g, "A next   B change   C back"); break;

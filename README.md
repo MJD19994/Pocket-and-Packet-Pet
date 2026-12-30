@@ -28,7 +28,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 
 ### Pocket Pet
 
-**For everyone.** Hatch it, feed it, spoil it, and see which of eight adults it becomes.
+**For everyone.** Hatch it, feed it, spoil it, and see which of twelve adults it becomes.
 
 - Six games, a garden, a shop and a wardrobe
 - Coats and tails handed down through the family
@@ -57,7 +57,7 @@ A small ESP32 board, three buttons and a 3D-printed case. No account, no app.
 
 <p align="center"><sub>The screens are drawn by the real firmware code on a PC, with made-up data.</sub></p>
 
-**They are made to visit each other.** Hold two pets close together and they can say hello, whichever kind they are. Two Packet Pets have done it on real boards. Visits with a Pocket Pet have not been tried yet.
+**They are made to visit each other.** Hold two pets close together and they can say hello, whichever kind they are. Two grown pets can also have an egg together, and the young one takes after both. A pet on v0.4 can only visit pets that are also on v0.4. Two Packet Pets have done it on real boards. Visits with a Pocket Pet have not been tried yet.
 
 ## What's inside
 

@@ -9,6 +9,7 @@
 #include "egg_code.h"
 #include "icons.h"
 #include "pet_core.h"
+#include "version.h"
 #include "visit.h"
 #include "world.h"
 
@@ -363,7 +364,7 @@ class App {
         title(c, "Settings");
         const char* v[5] = {"Set clock", "Set date", p.relaxed ? "Pace: relaxed" : "Pace: classic", p.sound ? "Sound: on" : "Sound: off", p.paused ? "Babysitter: ON" : "Babysitter: off"};
         for (int i = 0; i < 5; i++) row(c, i, 5, v[i], "");
-        c.centre(132, "Babysitter freezes"); c.centre(142, "time for a holiday"); foot(c, "A next  B ok  C back"); break;
+        if (item == 4) { c.centre(132, "Babysitter freezes"); c.centre(142, "time for a holiday"); } else { c.centre(132, "Version"); c.centre(142, PET_VERSION); } foot(c, "A next  B ok  C back"); break;
       }
       case SCENE: drawScene(c); break;
       case VISIT_MENU: title(c, "Visit"); row(c, 0, 3, "Say hello", ""); row(c, 1, 3, "Egg for two", ""); row(c, 2, 3, "Egg code", ""); creature(c, 32, 78, critter::IDLE, tick); foot(c, "A next  B ok  C back"); break;

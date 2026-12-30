@@ -26,7 +26,7 @@ static void nap(uint32_t ms) {
 
 void setup() {
   setCpuFrequencyMhz(80);                                     // plenty for this, and easier on the battery
-  Serial.begin(115200);
+  Serial.setRxBufferSize(2048); Serial.begin(115200);          // room for a pasted backup
   for (uint8_t pin : {PIN_BTN_A, PIN_BTN_B, PIN_BTN_C}) pinMode(pin, INPUT_PULLUP);
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
   analogReadMilliVolts(PIN_BAT);

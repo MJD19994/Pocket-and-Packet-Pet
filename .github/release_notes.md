@@ -1,26 +1,37 @@
-Pocket Pet can now set its own clock over your WiFi, if you want it to. This is still a beta: things will change, and some of it has not been tried on real hardware yet.
+Two pets can now have a family. This is still a beta: things will change, and most of what is new has not been tried on real hardware yet.
 
 **[Try both pets in your browser](https://mjd19994.github.io/Pocket-and-Packet-Pet/demo/)** before you build one.
 
-## New in Pocket Pet (color)
+**Update both pets before a visit.** A pet on v0.4 can only visit pets that are also on v0.4. Your pet, its things and its family carry over when you update.
 
-- **WiFi time, optional.** Turn it on in **Settings > WiFi time**, with your phone. The pet then joins your WiFi for a few seconds when you switch it on, and at 04:10 each night while it stays on, gets the time from a public time server and turns WiFi off again. Daylight saving is handled.
-- **It never asks for WiFi.** Leave it off and nothing changes: the pet carries on from where its clock stopped, and **B** corrects it for 20 seconds after power-up.
-- **Your WiFi password is saved encrypted on the pet.** Use **Forget** to delete it before you give the pet away.
-- **Settings now explains both paces**, not just the classic one.
+## New in Pocket Pet (color and Lite)
 
-Pocket Pet Lite does not have WiFi time. Lite and Packet Pet have no changes that you would notice in this version.
+- **An egg for two.** Hold two grown pets together and choose **Visit > Egg for two** on both. The egg waits in the nest and hatches when your pet moves out, or when you wave it off. The young one takes after both parents.
+- **Egg codes.** No second pet nearby? Swap six-letter codes with a friend under **Visit > Egg code**.
+- **Four new adults, twelve in all.** Only a certain pair of parents can have each one. The album tells you which.
+- **Ears, horns and wings** that run in the family, and six body colors on the color version.
+- **Parents matter.** A young pet starts with a little of what its parents were good at.
+- **More life.** Every adult has a move of its own, and there are short scenes for meeting, hatching, growing up and leaving home. The Lite has simpler ones.
+
+## New in Packet Pet
+
+- **Merge.** Two grown pets can merge under **Visit**, and the next fork takes after both. It works with a Pocket Pet too: each side raises its own kind.
+
+## New on both
+
+- **The version is in Settings**, so you can see what your pet runs.
+- **Pocket Pet runs on a breadboard too**, and one breadboard build of each pet now fits both a 1.9" and a 2" ST7789 screen.
 
 ## What has been tried
 
 | | On a real board | Not confirmed yet |
 |---|---|---|
-| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | The fake WiFi alert, the kick-off alert and all the others |
-| **Packet Pet** (breadboard) | Runs with a 2" screen, built with `SCREEN_KIND` 2 | The 1.9" screen that the files below are for |
-| **Pocket Pet** (color, T-Display-S3) | Installs and runs, and starts without asking for the time again. WiFi time sets the clock | Its features one by one. They pass their tests on a PC |
+| **Packet Pet** (T-Display-S3) | Menu, WiFi setup, Checkup, the decoy port and new device alerts, visits between two Packet Pets | Merging. The fake WiFi alert, the kick-off alert and all the others |
+| **Pocket Pet** (color, T-Display-S3) | Installs and runs. WiFi time sets the clock | Eggs for two, egg codes and the new scenes. They pass their tests on a PC |
+| **Breadboard** | Runs with a 2" screen | The 1.9" screen |
 | **Pocket Pet Lite** | Nothing yet | Everything. It builds and passes its tests on a PC |
 
-Most of these checks were made on test versions shortly before this one. The v0.3 case has been printed. The Lite's egg case has not.
+Most of these checks were made on earlier or test versions. The v0.3 case has been printed. The Lite's egg case has not.
 
 ## Which file do I need?
 

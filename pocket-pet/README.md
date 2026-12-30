@@ -1,7 +1,7 @@
 # Pocket Pet
 
 A keychain virtual pet in the spirit of the 1990s originals, with a lot more to do. It hatches, gets hungry, makes a mess, falls
-ill, sleeps at night, and grows into one of eight adults depending on how you treat it and what you do together. There are three
+ill, sleeps at night, and grows into one of twelve adults, four of which only a certain pair of parents can have, depending on how you treat it and what you do together. There are three
 buttons, and it needs no phone, account or WiFi.
 
 ![Pocket Pet in a mint green case and Pocket Pet Lite in a lilac egg](docs/pocket_pet.jpg)
@@ -43,9 +43,9 @@ This is the same for both versions.
 | **Shop, wardrobe and rooms** | Coins buy food, eight things to wear and five rooms |
 | **Today's tasks** | Small daily jobs that pay coins |
 | **Steps** | Your walking counts, if the motion sensor is fitted |
-| **Visits and eggs** | Two pets held near each other can play, swap gifts and have an egg that inherits from both |
-| **Looks** | Seven coats (one rare), five tails, cheeks and brows, handed down the family |
-| **Collection** | An album of all eight adults, 20 badges and a family tree |
+| **Visits and eggs** | Two pets held near each other can play, swap gifts and have an egg that inherits from both: coat, tail, ears, horns, wings, body color and more. No second pet nearby? Swap egg codes with a friend. A pet on v0.4 can only visit pets that are also on v0.4 |
+| **Looks** | Seven coats (one rare), five tails, cheeks, brows, ears, horns and wings, handed down the family. The color version adds six body colors |
+| **Collection** | An album of all twelve adults, 21 badges and a family tree |
 | **Useful** | Clock, alarm and a 25 minute focus timer that the pet sits through with you |
 | **Extras** | Seasons and holidays, old age, babysitter pause, and a backup you can copy to a PC |
 
@@ -61,6 +61,10 @@ This is the same for both versions.
 | Good care and lots of gardening | Mossback |
 | Good care and lots of visits | Kittle |
 | Good care and lots of evening games | Sootle |
+| Fernling and Sootle as parents | Duskbud |
+| Pipwing and Mossback as parents | Nestback |
+| Kittle and Lopper as parents | Loppet |
+| Tusker and Grumble as parents | Rumblehorn |
 
 It never dies. It goes off to see the world and leaves an egg. The **relaxed** pace (the default) gives you an hour to answer a call, and
 **classic** gives you 20 minutes.

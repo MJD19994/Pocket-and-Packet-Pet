@@ -6,7 +6,7 @@
 Needs Emscripten (`sudo apt install emscripten`) and LovyanGFX, the drawing library that Packet Pet uses.
 After `pio run` for Packet Pet, LovyanGFX is found by itself. Otherwise clone the version named in packet-pet/firmware/platformio.ini.
 """
-import argparse, concurrent.futures, os, pathlib, shutil, subprocess, sys
+import argparse, concurrent.futures, json, os, pathlib, shutil, subprocess, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -36,11 +36,12 @@ def main():
     (DIST / "made").mkdir(parents=True)
     (DIST / "site").mkdir()
     # LovyanGFX has no browser version without a window library. Its Linux one is fine here: the pet only draws in memory.
-    draw = [*SHARED, "-DLGFX_LINUX_FB", "-D__linux__", "-I", str(lovyan)]
+    shared = [*SHARED, "-DPET_VERSION=" + json.dumps(json.loads((REPO / "flasher/builds.json").read_text("utf-8"))["version"])]
+    draw = [*shared, "-DLGFX_LINUX_FB", "-D__linux__", "-I", str(lovyan)]
     packet = ["-I", str(REPO / "packet-pet/firmware/src")]
     pocket = ["-I", str(REPO / "pocket-pet/firmware/src")]
     jobs = [(p, draw) for p in sorted((lovyan / "lgfx/v1").glob("*.cpp"))]
-    jobs += [(REPO / "packet-pet/firmware/src/app.cpp", draw + packet), (HERE / "packet.cpp", draw + packet), (HERE / "pocket.cpp", SHARED + pocket)]
+    jobs += [(REPO / "packet-pet/firmware/src/app.cpp", draw + packet), (HERE / "packet.cpp", draw + packet), (HERE / "pocket.cpp", shared + pocket)]
     made = {source: DIST / "made" / (source.stem + ".o") for source, _ in jobs}
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         list(pool.map(lambda j: run("em++", *j[1], "-c", j[0], "-o", made[j[0]]), jobs))

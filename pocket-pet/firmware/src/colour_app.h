@@ -96,7 +96,7 @@ class ColourApp : public App {
       case SETTINGS: {
         int n = hasNet ? 6 : 5; title(c, "Settings", 0x7F879C); const char* v[6] = {"Set clock", "Set date", "Pace", "Sound", "Babysitter", "WiFi time"}; const char* r[6] = {"", "", p.relaxed ? "relaxed" : "classic", p.sound ? "on" : "off", p.paused ? "ON" : "off", netSaved ? "on" : "off"};
         for (int i = 0; i < n; i++) line(c, i, n, v[i], r[i], 304);
-        c.right(312, 6, item == 2 ? p.relaxed ? "answer in 1 hour" : "answer in 20 min" : item == 4 ? "for a holiday" : item == 5 ? "optional" : "", CREAM); foot(c, "next", "ok", "back"); break;
+        c.right(312, 6, item == 2 ? p.relaxed ? "answer in 1 hour" : "answer in 20 min" : item == 4 ? "for a holiday" : item == 5 ? "optional" : PET_VERSION, CREAM); foot(c, "next", "ok", "back"); break;
       }
       case SCENE: drawScene(c, tick); break;
       case VISIT_MENU: { static const char* const H[3][2] = {{"Hold two pets", "close together"}, {"Two grown-ups,", "close together"}, {"From a friend", "far away"}}; title(c, "Visit", 0xE96A92); line(c, 0, 3, "Say hello", "", 180); line(c, 1, 3, "Egg for two", "", 180); line(c, 2, 3, "Egg code", "", 180); for (int i = 0; i < 2; i++) c.centre(104 + i * 18, H[item % 3][i], DIM, 2, 96); } pet(c, 194, 24, critter::IDLE, tick, 3); foot(c, "next", "ok", "back"); break;

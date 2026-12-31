@@ -30,7 +30,7 @@ class ColourApp : public App {
       }
       case MAIN: drawMain(c, tick); break;
       case PLACES: {
-        static const uint8_t ART[PLACE_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}; title(c, "Places", 0x4FA3E8);
+        static const uint8_t ART[PLACE_COUNT] = {0, 1, 2, 3, 4, 5, 11, 6, 7, 8, 9, 10}; title(c, "Places", 0x4FA3E8);
         for (int i = 0; i < PLACE_COUNT; i++) line(c, i, PLACE_COUNT, PLACE[i].name, "", 214);
         side(c); placeArt(c, 238, 58, ART[item % PLACE_COUNT], tick); foot(c, "next", "go", "back"); break;
       }
@@ -45,14 +45,23 @@ class ColourApp : public App {
         title(c, "Lights", 0xE0A62A); line(c, 0, 2, "On", "", 214); line(c, 1, 2, "Off", "", 214); side(c);
         if (item == 0) { c.disc(275, 84, 38, SUN, 8); c.disc(275, 84, 28, SUN, 10); } art(c, 243, 58, colour::TODO[1], 14, 4, item ? 20 : 0); foot(c, "next", "ok", "back"); break;
       case GAMES:
-        title(c, "Play", 0x9A6AF0); for (int i = 0; i < world::GAME_COUNT; i++) line(c, i, world::GAME_COUNT, GAME[i], w.wonMask >> i & 1 ? "won" : "", 214);
-        side(c); pet(c, 235, 50, critter::HAPPY, tick, 2); foot(c, "next", "ok", "back"); break;
+        title(c, "Play", 0x9A6AF0); for (int i = 0; i < world::GAME_COUNT; i++) { int top = item < 3 ? 0 : item - 2; if (top > world::GAME_COUNT - 6) top = world::GAME_COUNT - 6; line(c, i, world::GAME_COUNT, solo::CARD[i].name, "", 214); if (i >= top && i < top + 6) starRow(c, 190, 34 + (i - top) * 20, home.stars(i), 1, i == item); }
+        side(c); gameArt(c, 271, 86, item % world::GAME_COUNT, tick); foot(c, "next", "ok", "back"); break;
       case GUESS: drawGuess(c, tick); break;
       case HOP: drawHop(c); break;
       case CATCH: drawCatch(c); break;
       case ECHO: drawEcho(c); break;
       case STOP: drawStop(c, tick); break;
       case HILO: drawHilo(c, tick); break;
+      case READY: drawReady(c, tick); break;
+      case FISHING: drawFishing(c, tick); break;
+      case PANCAKES: drawPancakes(c, tick); break;
+      case PAIRS: drawPairs(c, tick); break;
+      case FISH_BOOK: {
+        bool got = w.fish >> item & 1; snprintf(s, 32, "Fish book %d/%d", home.count(w.fish), solo::FISH); title(c, s, 0x2F8FD0); water(c, 8, 30, 140, 114, tick); fish(c, 14 + (int)(3 * sinf(now_ * 0.002f)), 46, item, 8, got);
+        c.centre(46, got ? solo::FISH_NAME[item] : "? ? ?", SUN, 2, 232); const char* h = solo::FISH_HINT[item]; const char* cut = strlen(h) > 13 ? strchr(h, ' ') : nullptr; while (cut && strchr(cut + 1, ' ') && strchr(cut + 1, ' ') - h <= 13) cut = strchr(cut + 1, ' ');
+        if (cut) { snprintf(s, cut - h + 1, "%s", h); c.centre(84, s, CREAM, 2, 232); c.centre(102, cut + 1, CREAM, 2, 232); } else c.centre(92, h, CREAM, 2, 232); foot(c, "next", nullptr, "back"); break;
+      }
       case STATS: drawStats(c, tick); break;
       case GARDEN: drawGarden(c); break;
       case SHOP: {
@@ -364,6 +373,7 @@ class ColourApp : public App {
       case 6: art(c, x + 9, y + 2, colour::STAR, 9, 6); break;
       case 7: art(c, x + 11, y + 6, colour::HEART, 7, 7); break;
       case 8: case 9: if (i == 9) { art(c, x + 9, y + 2, colour::BELL, 9, 6); break; } c.disc(x + 36, y + 28, 32, CREAM); c.disc(x + 36, y + 28, 28, 0xFFFF); for (int k = 0; k < 12; k++) c.rect(x + 35 + (int)(24 * cosf(k * 0.5236f)), y + 27 + (int)(24 * sinf(k * 0.5236f)), 3, 3, DARK); c.line(x + 36, y + 28, x + 36, y + 10, DARK, 3); c.line(x + 36, y + 28, x + 49, y + 35, rgb(0xF2505A), 3); break;
+      case 11: { int f = tick / 4 % solo::FISH; fish(c, x + 4, y + 8, f, 4, home.w.fish >> f & 1); break; }
       default: { Rgb g = rgb(0xC3C9D6); for (int k = 0; k < 8; k++) c.disc(x + 36 + 25 * cosf(k * 0.7854f), y + 28 + 25 * sinf(k * 0.7854f), 7, g); c.disc(x + 36, y + 28, 24, g); c.disc(x + 36, y + 28, 10, PANEL); }
     }
   }
@@ -452,13 +462,14 @@ class ColourApp : public App {
     else { floorPet(c, 100, IDLE, f); say = "Next time!"; }
     int n = Paint::width(say, 3); c.card(160 - n / 2 - 12, 4, n + 24, 30, 12, DARK, 26); c.centre(9, say, SUN, 3);
     if (what == SC_HAPPY || what == SC_FOCUS || what == SC_LOST) { snprintf(s, 24, "+%d coins", what == SC_FOCUS ? world::FOCUS_COINS : won); pill(c, 149, s, CREAM); }
+    if (what == SC_HAPPY && newStar) { for (int i = 0; i < solo::LEVELS; i++) c.art(40, 104 - i * 32, colour::STAR, 9, 3, [&](int v) { Rgb q = colour::letter(v); return i < home.stars(game) ? q : mix(q, rgb(0xFFF4DC), 20); }); pill(c, 126, level < solo::LEVELS - 1 ? "Next level is open!" : "All its stars!", SUN); }
   }
 
   // ---- games ----
   void pips(Paint& c, int y, int n, int got) { for (int i = 0; i < n; i++) { int x = 160 - n * 9 + i * 18 + 9; c.disc(x, y, 6.4f, DARK); c.disc(x, y, 4.6f, i < got ? SUN : PANEL); } }
   void drawGuess(Paint& c, uint32_t tick) {
     char s[24]; back(c, 0x8C6AF0, 0x5C3CB0); c.oval(160, 150, 110, 20, rgb(0x4A2C98)); snprintf(s, 24, "%d/5", round + 1 > 5 ? 5 : round + 1); c.text(8, 6, s, CREAM); bool right = dirSaid == dirPet;
-    int turn = step == 2 ? (dirPet ? 1 : -1) : step == 1 ? ((now_ / 120) & 1 ? 1 : -1) : 0; pet(c, 100 + turn * (step == 2 ? 34 : 8), 26, step == 2 ? (right ? critter::HAPPY : critter::REFUSE) : critter::IDLE, tick, 3);
+    int turn = step == 2 ? (dirPet ? 1 : -1) : step == 1 ? ((now_ / 120) & 1 ? 1 : -1) : 0, eyes = glancing(); pet(c, 100 + turn * (step == 2 ? 34 : 8), 26, step == 2 ? (right ? critter::HAPPY : critter::REFUSE) : eyes < 0 ? critter::IDLE : eyes ? critter::GLANCE_R : critter::GLANCE_L, eyes < 0 ? tick : 0, 3);
     c.centre(5, step ? (step == 1 ? "..." : right ? "Yes!" : "Nope!") : "Which way?", step == 2 ? (right ? GREEN : rgb(0xFF9E9E)) : CREAM, 3); if (step == 2) c.text(dirPet ? 276 : 18, 66, dirPet ? ">" : "<", SUN, 6);
     pips(c, 159, 5, wins); chip(c, 8, 150, 'A'); c.text(30, 152, "< left", CREAM); chip(c, 295, 150, 'B'); c.right(290, 152, "right >", CREAM);
   }
@@ -467,7 +478,7 @@ class ColourApp : public App {
     char s[24]; uint32_t ms = now_; c.fade(0, 0, 320, 142, rgb(0xFFB070), rgb(0xFFE8B8)); c.disc(248, 52, 20, rgb(0xFFF4C8)); for (int i = 0; i < 5; i++) { int x = 400 - (int)((ms / 26 + i * 97) % 480); c.triangle(x, 84 + i % 2 * 12, 52, 58 - i % 2 * 12, rgb(i & 1 ? 0xE08860 : 0xE89C70)); }
     c.rect(0, 140, 320, 30, rgb(0xD8985C)); c.rect(0, 140, 320, 3, rgb(0xB87440)); for (int i = 0; i < 7; i++) c.rect((int)(i * 54 - (int)(ms / 7) % 54), 153 + i % 2 * 7, 20, 2, rgb(0xB87440));
     int up = (int)(hy * 2); c.oval(60, 142, 24 - up / 6, 3, DARK, 10); pet(c, 20, 64 - up, hy > 0 ? critter::HAPPY : critter::IDLE, ms / 200, 2); art(c, (int)(ox * 2) - 10, 121, colour::CACTUS, 10, 2);
-    snprintf(s, 24, "%d / 10", score); c.centre(6, s, DARK, 3); chip(c, 206, 149, 'B'); c.text(228, 151, "hop", DARK); c.text(8, 151, "6 to win", DARK);
+    snprintf(s, 24, "%d / 10", score); c.centre(6, s, DARK, 3); chip(c, 206, 149, 'B'); c.text(228, 151, "hop", DARK); snprintf(s, 24, "%d to win", solo::HOP_WIN[level]); c.text(8, 151, s, DARK);
   }
   void drawCatch(Paint& c) {
     char s[24]; c.fade(0, 0, 320, 170, rgb(0x5CB8F4), rgb(0xD0F0FF)); hills(c, 146, 0x8CCB8C, 0x6CB85C); for (int i = 0; i < 3; i++) c.card(16 + i * 100, 26, 88, 140, 12, 0xFFFF, i == lane ? 11 : 4);
@@ -475,19 +486,80 @@ class ColourApp : public App {
     pet(c, 20 + lane * 100, 84, critter::HAPPY, now_ / 250, 2); c.rect(0, 0, 320, 24, DARK, 22); snprintf(s, 24, "%d / 12", score); c.centre(5, s, SUN); for (int i = 0; i < 3; i++) art(c, 262 + i * 18, 5, colour::HEART, 7, 2, i < 3 - missed ? 0 : 24); chip(c, 6, 4, 'A'); c.text(26, 6, "<", CREAM); chip(c, 48, 4, 'B'); c.text(68, 6, ">", CREAM);
   }
   void drawEcho(Paint& c) {
-    char s[24]; back(c, 0x2C3C8C, 0x1A2050); bool lit = now_ - t0 < 320 && songLen; c.text(8, 6, step ? "Your turn" : "Listen", SUN); snprintf(s, 24, "%d notes", songLen); c.right(312, 6, s, CREAM); c.text(8, 28, "6 to win", DIM);
+    char s[24]; back(c, 0x2C3C8C, 0x1A2050); bool lit = now_ - t0 < 320 && songLen; c.text(8, 6, step ? "Your turn" : "Listen", SUN); snprintf(s, 24, "%d notes", songLen); c.right(312, 6, s, CREAM); snprintf(s, 24, "%d to win", solo::ECHO_WIN[level]); c.text(8, 28, s, DIM);
     pet(c, 100, 4, step ? critter::IDLE : lit ? critter::EAT : critter::IDLE, lit ? 1 : 0, 3); if (lit && !step) art(c, 224, 40 - (int)(now_ - t0) / 20, colour::NOTE, 8, 3);
     for (int i = 0; i < 3; i++) { int x = 10 + i * 102; bool on = lit && lane == i; Rgb q = rgb(buttonHue('A' + i)); c.card(x, 124, 96, 42, 12, on ? 0xFFFF : mix(q, DARK, 10)); c.card(x + 3, 127, 90, 36, 10, on ? q : mix(q, DARK, 18)); char l[2] = {(char)('A' + i), 0}; c.centre(131, l, on ? DARK : q, 4, x + 50); }
   }
   void drawStop(Paint& c, uint32_t tick) {
-    char s[24]; back(c, 0x24407C, 0x141C44); for (int i = 0; i < 40; i++) c.px((i * 67) % 320, (i * 31) % 120, 0xFFFF); bool hit = star() > 47 && star() < 73; snprintf(s, 24, "%d/5", round + 1 > 5 ? 5 : round + 1); c.text(8, 6, s, CREAM);
+    char s[24]; back(c, 0x24407C, 0x141C44); for (int i = 0; i < 40; i++) c.px((i * 67) % 320, (i * 31) % 120, 0xFFFF); bool hit = onStar(); snprintf(s, 24, "%d/5", round + 1 > 5 ? 5 : round + 1); c.text(8, 6, s, CREAM);
     pet(c, 120, 24, step ? (hit ? critter::HAPPY : critter::SAD) : critter::IDLE, tick, 2); c.centre(5, step ? (hit ? "Got it!" : "Missed") : "Stop the star", step ? (hit ? GREEN : rgb(0xFF9E9E)) : SUN, 2);
-    c.card(12, 108, 296, 26, 13, DARK); c.rect(131, 109, 58, 24, rgb(0x6CCB5F)); c.rect(157, 109, 6, 24, rgb(0xC8F4B8)); int x = 160 + (int)((star() - 60) * 2.2f); art(c, x - 13, 107, colour::STAR, 9, 3);
+    c.card(12, 108, 296, 26, 13, DARK); { int z = zone() * 22 / 10; c.rect(160 - z, 109, z * 2, 24, rgb(0x6CCB5F)); } c.rect(157, 109, 6, 24, rgb(0xC8F4B8)); int x = 160 + (int)((star() - 60) * 2.2f); art(c, x - 13, 107, colour::STAR, 9, 3);
     pips(c, 144, 5, wins); chip(c, 8, 150, 'A'); chip(c, 295, 150, 'B'); c.text(30, 152, "stop", CREAM); c.right(290, 152, "stop", CREAM);
   }
   void drawHilo(Paint& c, uint32_t tick) {
-    char s[24]; back(c, 0x2F8F5E, 0x1C5C40); snprintf(s, 24, "%d/4", round); c.text(8, 6, s, CREAM); c.centre(6, step ? (dirPet ? "Yes!" : "Oh no!") : "The next card is...", step ? (dirPet ? SUN : rgb(0xFFB0A0)) : CREAM);
+    char s[24]; back(c, 0x2F8F5E, 0x1C5C40); snprintf(s, 24, "%d/%d", round, solo::HILO_WIN[level]); c.text(8, 6, s, CREAM); c.centre(6, step ? (dirPet ? "Yes!" : "Oh no!") : "The next card is...", step ? (dirPet ? SUN : rgb(0xFFB0A0)) : CREAM);
     for (int i = 0; i < 2; i++) { int x = 24 + i * 88; c.card(x + 3, 35, 74, 104, 10, DARK, 12); c.card(x, 32, 74, 104, 10, rgb(0xFFFDF5)); char n[4]; snprintf(n, 4, "%d", i ? nextCard : card); if (i == 0 || step) { c.centre(58, n, rgb(((i ? nextCard : card) & 1) ? 0xF2505A : 0x2E1F3D), 8, x + 40); } else { c.card(x + 5, 37, 64, 94, 7, rgb(0x5C6CD8)); for (int k = 0; k < 24; k++) c.disc(x + 14 + k % 4 * 15, 47 + k / 4 * 15, 3, rgb(0x8C9CF0)); } }
     pet(c, 216, 44, step ? (dirPet ? critter::HAPPY : critter::SAD) : critter::IDLE, tick, 2); chip(c, 8, 150, 'A'); c.text(30, 152, "lower", CREAM); chip(c, 295, 150, 'B'); c.right(290, 152, "higher", CREAM);
+  }
+  // Three stars around x, nine pixels each times k.
+  void starRow(Paint& c, int x, int y, int got, int k, bool onSun = false) { for (int i = 0; i < solo::LEVELS; i++) c.art(x + (i - 1) * 10 * k - 9 * k / 2, y, colour::STAR, 9, k, [&](int v) { Rgb q = colour::letter(v); return i < got ? q : onSun ? mix(q, rgb(0xFFD84A), 18) : mix(q, NIGHT, 25); }); }
+  void water(Paint& c, int x, int y, int w, int h, uint32_t tick) { (void)tick; c.fade(x, y, w, h, rgb(0x4CB4E8), rgb(0x1C4C94)); for (int i = 0; i < w * h / 1200; i++) { int px = x + (i * 53 + (int)(now_ / 60)) % (w - 10), py = y + 6 + (i * 31) % (h - 10); c.rect(px, py, 9, 1, 0xFFFF, 12); } for (int i = 0; i < 4; i++) c.disc(x + 14 + i * (w - 24) / 4, y + h - 6 - (int)((now_ / 25 + i * 37) % (h - 12)), 2, 0xFFFF, 14); }
+  void fish(Paint& c, int x, int y, int f, int k, bool known = true) {
+    static const uint32_t HUE[solo::FISH + 1][3] = {{0x9CC8E8, 0xE8F4FF, 0x5C8CC0}, {0xFF9A3C, 0xFFD890, 0xF2603A}, {0x8CC860, 0xF0F0B8, 0x3F8048}, {0xF8E07C, 0xFFFFFF, 0xC09040}, {0xFFD040, 0xFFF0A0, 0xFF8A3C}, {0x9C8C80, 0xE0D0B8, 0x64584C}, {0x5CA090, 0xC0E8C8, 0x2C6860}, {0xB4B8FF, 0xFFFFFF, 0x8060D8}, {0xA0683C, 0x5A3626, 0xE0A62A}};
+    c.art(x, y, FISH_ART[f], 10, k, [&](int v) { if (!known) return rgb(0x143460); return rgb(v == 'k' ? 0x24183C : v == 'w' ? 0xFFFFFF : HUE[f][v == 'b' ? 0 : v == 'l' ? 1 : 2]); });
+  }
+  void cake(Paint& c, int x, int y, int w) { if (w < 2) return; int r = w < 10 ? w / 2 : 5; c.card(x, y, w, 11, r, rgb(0x8C5428)); c.card(x + 1, y + 1, w - 2, 9, r > 1 ? r - 1 : 0, rgb(0xE8A858)); c.rect(x + r, y + 2, w - 2 * r, 2, rgb(0xFFD090)); c.rect(x + r, y + 7, w - 2 * r, 1, rgb(0xC07C3C)); }
+  // A little picture of each game for the menu. x and y: the middle.
+  void gameArt(Paint& c, int x, int y, int g, uint32_t tick) {
+    switch (g) {
+      case solo::GUESS: { bool r = tick & 2; pet(c, x - 40, y - 42, r ? critter::GLANCE_R : critter::GLANCE_L, 0, 2); c.text(r ? x + 26 : x - 38, y - 44, r ? ">" : "<", SUN, 3); break; }
+      case solo::HOP: art(c, x - 25, y - 22, colour::CACTUS, 10, 5); break;
+      case solo::CATCH: food(c, x - 34, y - 38, 0, 4); art(c, x + 2, y + 8, colour::ROCK, 9, 3); break;
+      case solo::ECHO: art(c, x - 24, y - 32, colour::NOTE, 8, 8); break;
+      case solo::STOP: art(c, x - 31, y - 32, colour::STAR, 9, 7); break;
+      case solo::HILO: for (int i = 0; i < 2; i++) { c.card(x - 36 + i * 26, y - 32 + i * 14, 44, 56, 7, DARK); c.card(x - 34 + i * 26, y - 30 + i * 14, 40, 52, 6, rgb(0xFFFDF5)); c.centre(y - 18 + i * 14, i ? "8" : "3", rgb(i ? 0x2E1F3D : 0xF2505A), 4, x - 13 + i * 26); } break;
+      case solo::FISHING: fish(c, x - 40, y - 24, solo::FISH - 7, 5); break;
+      case solo::PANCAKES: for (int i = 0; i < 5; i++) cake(c, x - 32 + (i * 5) % 7, y + 22 - i * 12, 58); break;
+      default: for (int i = 0; i < 2; i++) { c.card(x - 40 + i * 41, y - 24, 38, 48, 6, rgb(0xFFFDF5)); food(c, x - 39 + i * 41, y - 18, 1, 3); } break;
+    }
+  }
+  void drawReady(Paint& c, uint32_t tick) {
+    static const uint32_t HUE[solo::GAMES] = {0x8C6AF0, 0xD98848, 0x4FA3E8, 0x3C50A8, 0x34589C, 0x2F8F5E, 0x2F8FD0, 0xD07A40, 0xC05A90}; const solo::Card& g = solo::CARD[game]; char s[40]; int open = home.levels(game);
+    title(c, g.name, HUE[game]); best(s); if (game == solo::FISHING) snprintf(s, 40, "%d of %d fish", home.count(home.w.fish), solo::FISH); c.right(312, 6, s, CREAM); c.centre(33, g.how[0], CREAM); c.centre(51, g.how[1], CREAM);
+    for (int i = 0; i < solo::LEVELS; i++) { int x = 10 + i * 70; bool on = i == item, can = i < open; c.card(x, 74, 64, 48, 10, on ? SUN : can ? PANEL : NIGHT); snprintf(s, 40, "%d", i + 1); c.centre(79, s, on ? DARK : can ? CREAM : mix(DIM, NIGHT, 18), 3, x + 33); c.art(x + 23, 102, colour::STAR, 9, 2, [&](int v) { Rgb q = colour::letter(v); return i < home.stars(game) ? q : mix(q, on ? SUN : can ? PANEL : NIGHT, on ? 20 : 25); }); }
+    gameArt(c, 266, 109, game, tick); solo::goal(s, 40, game, item); c.centre(128, s, SUN, 2, 113); foot(c, open > 1 ? "level" : nullptr, "play", "back");
+  }
+  void drawFishing(Paint& c, uint32_t tick) {
+    using F = solo::Fishing; const F& f = solo_.fishing; char s[32]; bool caught = f.step == F::SHOW && f.end == F::CAUGHT, out = f.step == F::WAIT || f.step == F::BITE; uint32_t t = now_ - f.at;
+    outside(c, 0, 0, 320, 100); hills(c, 92, 0x7CB890, 0x5CA070); bool dk = sky().dark; Rgb sea = rgb(dk ? 0x1C3C78 : 0x3CA4DC); c.fade(0, 100, 320, 70, sea, mix(sea, rgb(0x102050), 16)); for (int i = 0; i < 16; i++) { int x = (i * 53 + (int)(now_ / 80) * (i & 1 ? 1 : 2)) % 340 - 20; c.rect(x, 104 + (i * 13) % 60, 14, 1, 0xFFFF, 12); }
+    for (int i = 0; i < 3; i++) { c.rect(14 + i * 44, 108, 7, 62, rgb(0x6C4428)); c.rect(14 + i * 44, 108, 2, 62, rgb(0x90603C)); } c.rect(0, 100, 122, 10, rgb(0xB07C4C)); c.rect(0, 100, 122, 2, rgb(0xD8A470)); for (int i = 1; i < 6; i++) c.rect(i * 21, 102, 1, 8, rgb(0x7C5030));
+    c.oval(60, 101, 26, 3, DARK, 10); pet(c, 20, 24, caught ? critter::HAPPY : f.step == F::SHOW ? critter::SAD : critter::IDLE, tick, 2); c.line(88, 74, 158, 32, rgb(0x8C5428), 3);
+    if (out) {
+      bool tug = f.tugging(now_), dip = f.step == F::BITE; int fy = dip ? 134 : 122 + (tug ? 5 : 0) + (int)(2 * sinf(now_ * 0.004f)); c.line(158, 32, 222, fy, 0xFFFF);
+      if (tug || dip) for (int r = 1; r < 3; r++) c.oval(222, 130, 10 + r * (dip ? 11 : 6), 2 + r * 2, 0xFFFF, 8);
+      if (dip) { c.disc(222, 134, 5, rgb(0xB82B45), 14); c.card(207, 62, 30, 36, 9, SUN); c.centre(67, "!", DARK, 4, 223); } else { c.disc(222, fy, 7, DARK); c.disc(222, fy, 5.6f, 0xFFFF); c.rect(217, fy - 5, 11, 5, rgb(0xF2505A)); c.rect(221, fy - 11, 3, 5, DARK); c.oval(222, 132, 11, 3, sea, 22); }
+    }
+    if (caught) { int up = t < 300 ? (300 - (int)t) / 5 : 0; if (newFish) for (int i = 0; i < 10; i++) { float a = i * 0.6283f + now_ * 0.0006f; for (int r = 30; r < 62; r += 4) c.rect((int)(222 + r * cosf(a)), (int)(84 + r * sinf(a) * 0.8f), 3, 3, SUN, 14); } c.line(158, 32, 222, 58 + up, 0xFFFF); fish(c, 182, 62 + up, f.fish, 5); }
+    const char* say = f.step == F::CAST ? "Cast your line" : f.step == F::WAIT ? "Wait for it..." : f.step == F::BITE ? "Pull!" : caught ? solo::FISH_NAME[f.fish] : f.end == F::EARLY ? "Too soon!" : "It got away"; pill(c, 4, say, f.step == F::BITE || caught ? SUN : CREAM);
+    if (caught && (newFish || f.fish == solo::BOOT)) pill(c, 124, newFish ? "New in the book!" : "Well, it counts", newFish ? SUN : CREAM, 212);
+    snprintf(s, 32, "%d/%d", f.round + 1 > solo::CASTS ? solo::CASTS : f.round + 1, solo::CASTS); c.text(8, 6, s, DARK); chip(c, 8, 149, 'B'); c.text(30, 151, f.step == F::CAST ? "cast" : "pull", CREAM); pips(c, 158, solo::CASTS, f.wins); if (f.step == F::CAST) { chip(c, 295, 149, 'C'); c.right(290, 151, "stop", CREAM); }
+  }
+  void drawPancakes(Paint& c, uint32_t tick) {
+    using P = solo::Pancakes; const P& p = solo_.pancakes; char s[24]; c.fade(0, 0, 320, 170, rgb(0xFFE8C0), rgb(0xFFC890)); for (int y = 0; y < 146; y += 24) for (int x = (y / 24 & 1) * 24; x < 320; x += 48) c.rect(x, y, 24, 24, 0xFFFF, 8); c.rect(0, 146, 320, 24, rgb(0xA0683C)); c.rect(0, 146, 320, 3, rgb(0xC88C58));
+    constexpr float K = 1.65f; int left = 112, floor = 140, n = p.score < P::SEEN - 1 ? p.score : P::SEEN - 1; if (p.score < P::SEEN) { c.oval(left + 60 * K, 143, 66, 5, rgb(0x90A0C0)); c.oval(left + 60 * K, 141, 64, 4, 0xFFFF); }
+    for (int i = n; i >= 0; i--) cake(c, left + (int)(p.left[i] * K), floor - 11 - (n - i) * 11, (int)(p.wide[i] * K)); int top = floor - 11 - (n + 1) * 11; uint32_t t = now_ - p.at;
+    if (!p.missed) cake(c, left + (int)(p.x * K), top - 8, (int)(p.w * K)); if (p.chipW > 0 && t < 800) cake(c, left + (int)(p.chipX * K), top + 8 + (int)(t * t / 2600), (int)(p.chipW * K));
+    if (p.won() && !p.missed) { int x = left + (int)((p.left[0] + p.wide[0] / 2) * K); c.card(x - 6, top + 7, 12, 6, 2, rgb(0xFFF0A0)); }
+    c.card(6, 6, 92, 52, 10, DARK, 26); snprintf(s, 24, "%d", p.score); c.centre(11, s, SUN, 4, 53); if (p.won()) strcpy(s, "won!"); else snprintf(s, 24, "%d to win", solo::PANCAKE_WIN[level]); c.centre(42, s, CREAM, 1, 53); pet(c, 12, 68, p.missed ? critter::SAD : p.perfect && t < 800 ? critter::HAPPY : critter::IDLE, tick, 2);
+    if (p.perfect && t < 600 && p.score) pill(c, 6, "Perfect!", SUN, 212); chip(c, 8, 150, 'B'); c.text(30, 152, "drop", CREAM); chip(c, 295, 150, 'C'); c.right(290, 152, "stop", CREAM);
+  }
+  void drawPairs(Paint& c, uint32_t tick) {
+    const solo::Pairs& p = solo_.pairs; char s[24]; back(c, 0x8C3C70, 0x4A2050); int h = p.rows() == 4 ? 36 : p.rows() == 3 ? 46 : 56, w = 40, y0 = 74 - p.rows() * h / 2, k = h > 40 ? 3 : 2;
+    for (int i = 0; i < p.cards(); i++) {
+      int x = 8 + i % 4 * 46, y = y0 + i / 4 * h; bool on = !p.onExit() && i == p.row * 4 + p.col, up = p.up(i), done = p.open >> i & 1; if (on) c.card(x - 3, y - 2, w + 6, h, 8, SUN); c.card(x, y + 1, w, h - 6, 6, up ? rgb(done ? 0xC8F0B8 : 0xFFFDF5) : rgb(0x5C6CD8));
+      if (up) food(c, x + w / 2 - 6 * k, y + (h - 6) / 2 - 6 * k + 1, p.card[i], k); else for (int q = 0; q < 6; q++) c.disc(x + 10 + q % 3 * 10, y + h / 2 - 7 + q / 3 * 10, 2.4f, rgb(0x8C9CF0));
+    }
+    snprintf(s, 24, "%d", p.turns); c.card(200, 6, 112, 40, 10, DARK, 22); c.centre(14, s, p.turns < 4 ? rgb(0xFF9E9E) : SUN, 3, 224); c.text(246, 19, p.turns == 1 ? "turn" : "turns", CREAM); bool hit = p.showing && p.card[p.first] == p.card[p.second];
+    pet(c, 216, 48, hit ? critter::HAPPY : p.showing ? critter::SAD : critter::IDLE, tick, 2); snprintf(s, 24, "%d of %d", p.found, p.pairs); c.centre(130, s, CREAM, 2, 256); foot(c, p.onExit() ? nullptr : "next", p.onExit() ? "stop playing" : "turn", p.onExit() ? "cards" : "down");
   }
 };

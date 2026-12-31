@@ -339,7 +339,27 @@ void App::drawFun(LGFX_Sprite& g, uint32_t now) {
       else { g.fillRoundRect(20, 120, 130, 26, 6, RED); put(g, "A  block", 85, 125, BG, MID, lgfx::top_center); g.fillRoundRect(170, 120, 130, 26, 6, GREEN); put(g, "B  let it in", 235, 125, BG, MID, lgfx::top_center); }
       foot(g, "C stop"); break;
     }
-    case WALL_END: head(g, "Firewall", RED); pet(g, 24, 32, 3, score >= 10 ? critter::HAPPY : critter::IDLE); snprintf(s, sizeof s, "Score %d", score); put(g, s, 170, 44, TEXT, BIG); snprintf(s, sizeof s, "best %d", k.wallBest); put(g, s, 170, 74, score && score == k.wallBest ? GREEN : DIM); snprintf(s, sizeof s, "+%d bits", wage); put(g, s, 170, 94, AMBER); foot(g, "any button"); break;
+    case LOGS: {
+      head(g, "Log hunt", AMBER); snprintf(s, sizeof s, "score %d", score); put(g, s, 312, 3, TEXT, MID, lgfx::top_right); for (int i = 0; i < 3; i++) g.fillRoundRect(150 + i * 16, 6, 12, 10, 3, i < lives ? RED : LINE);
+      for (int i = 0; i < hunt::LINES; i++) { int y = 28 + i * 23; bool on = i == row, bad = verdict && i == page.bad; g.fillRoundRect(4, y, 312, 21, 5, bad ? (verdict > 0 ? GREEN : RED) : on ? LINE : PANEL); if (on && !bad) g.drawRoundRect(4, y, 312, 21, 5, AMBER); fit(g, page.line[i], 10, y + 3, 300, bad ? BG : verdict ? DIM : TEXT); }
+      if (verdict < 0) fit(g, page.why, 8, 126, 304, AMBER); else if (verdict > 0) put(g, "Found it!", W / 2, 126, GREEN, MID, lgfx::top_center);
+      else { float f = 1 - (now - pktAt) / (float)hunt::patience(score); if (f < 0) f = 0; g.fillRect(8, 124, 304, 4, PANEL); g.fillRect(8, 124, (int)(304 * f), 4, f < 0.3f ? RED : GREEN); put(g, "Which line is trouble?", W / 2, 134, DIM, MID, lgfx::top_center); }
+      foot(g, verdict < 0 ? "any button: go on" : "A down   B that one   C stop"); break;
+    }
+    case LOCK: {
+      const hunt::Lock& l = lock; head(g, "Crack the lock", VIOLET); if (l.over()) snprintf(s, sizeof s, "+%d bits", wage); else snprintf(s, sizeof s, "%d tries left", hunt::TRIES - l.tries); put(g, s, 312, 3, AMBER, MID, lgfx::top_right);
+      for (int t = 0; t < hunt::TRIES; t++) {
+        int y = 27 + t * 14; if (t >= l.tries) { for (int i = 0; i < hunt::PINS; i++) g.fillRect(204 + i * 16, y + 7, 4, 2, LINE); continue; }
+        for (int i = 0; i < hunt::PINS; i++) { snprintf(s, 4, "%d", l.tried[t][i]); put(g, s, 202 + i * 16, y - 1, TEXT); }
+        for (int i = 0; i < hunt::PINS; i++) { int x = 276 + i * 11; if (i < l.placed[t]) g.fillCircle(x, y + 7, 4, GREEN); else if (i < l.placed[t] + l.loose[t]) g.drawCircle(x, y + 7, 4, AMBER); else g.fillRect(x - 1, y + 6, 3, 3, LINE); }
+      }
+      for (int i = 0; i < hunt::PINS; i++) { int x = 8 + i * 45; bool on = i == l.at && !l.over(); uint16_t c = l.over() ? l.open ? GREEN : RED : on ? AMBER : PANEL; g.fillRoundRect(x, 34, 40, 50, 7, c); g.setTextSize(2); snprintf(s, 4, "%d", l.over() ? l.pin[i] : l.now[i]); put(g, s, x + 20, 59, c == PANEL ? TEXT : BG, MID, lgfx::middle_center); g.setTextSize(1); }
+      if (l.over()) { put(g, l.open ? "It is open!" : "It stays shut.", 98, 94, l.open ? GREEN : RED, MID, lgfx::top_center); fit(g, lesson, 8, 132, 304, TEXT); foot(g, "any button"); break; }
+      g.fillCircle(14, 100, 4, GREEN); put(g, "right digit and place", 24, 92, DIM); g.drawCircle(14, 116, 4, AMBER); put(g, "right digit, wrong place", 24, 108, DIM);
+      if (core.p.lockBest) { snprintf(s, sizeof s, "best: %d tries", core.p.lockBest); put(g, s, W / 2, 132, DIM, MID, lgfx::top_center); }
+      foot(g, l.at == hunt::PINS - 1 ? "A turn   B try it   C back" : l.at ? "A turn   B next digit   C back" : "A turn   B next digit   C leave"); break;
+    }
+    case WALL_END: head(g, hunting ? "Log hunt" : "Firewall", hunting ? AMBER : RED); pet(g, 24, 32, 3, score >= 10 ? critter::HAPPY : critter::IDLE); snprintf(s, sizeof s, "Score %d", score); put(g, s, 170, 44, TEXT, BIG); { int best = hunting ? core.p.logBest : k.wallBest; snprintf(s, sizeof s, "best %d", best); put(g, s, 170, 74, score && score == best ? GREEN : DIM); } snprintf(s, sizeof s, "+%d bits", wage); put(g, s, 170, 94, AMBER); foot(g, "any button"); break;
     case QUESTS:
       head(g, "Quests today", GREEN); snprintf(s, sizeof s, "%u day%s in a row", k.streak, k.streak == 1 ? "" : "s"); put(g, s, 312, 3, DIM, MID, lgfx::top_right);
       for (int i = 0; i < 3; i++) { const kit::QuestInfo& q = kit::QUEST[k.quest[i]]; int y = 32 + i * 36; put(g, q.text, 14, y, k.paid[i] ? GREEN : TEXT); snprintf(s, sizeof s, k.paid[i] ? "done" : "+%d bits", q.pay); put(g, s, 306, y, k.paid[i] ? GREEN : AMBER, MID, lgfx::top_right); bar(g, 14, y + 19, 292, 100 * k.got[i] / q.goal, GREEN); }

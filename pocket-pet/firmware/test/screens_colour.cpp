@@ -24,14 +24,19 @@ int main(int, char** v) {
   be(pet::S_ADULT, critter::FERNLING, 1, critter::BOW); home(); key('b'); shot("adult_menu");
   for (int i = 0; i < 8; i++) w.pantry[i] = 3 - i % 3;
   w.pantry[7] = 0; menu(0); key('a', 3); shot("feed"); p.favourite = 1; key('b'); wait(700); shot("eating"); wait(3000);
-  menu(2); shot("games"); key('b'); key('b'); wait(900); shot("game_which_way"); wait(20000);
-  auto game = [&](int g) { p.happy = 3; a.mode = App::GAMES; key('c'); menu(2); key('a', g); key('b'); };
+  menu(2); shot("games"); key('b'); shot("ready"); key('b'); wait(800); shot("game_which_way_glance"); key('b'); wait(900); shot("game_which_way"); wait(20000);
+  auto game = [&](int g) { p.happy = 3; a.mode = App::GAMES; key('c'); menu(2); key('a', g); key('b'); key('b'); };
   game(1); wait(1050); key('b'); wait(220); shot("game_hop"); game(2); wait(1500); shot("game_catch"); game(3); wait(700); shot("game_echo"); game(4); wait(560); key('a'); shot("game_stop"); game(5); key('b'); shot("game_hilo");
+  w.stars = 0x3 | 1 << 2 | 2 << 4 | 1 << 12; w.fish = 0x2B; w.pancakeBest = 21; w.hopBest = 9; a.mode = App::MAIN; home(); menu(2); key('a', 6); shot("games_stars"); key('b'); shot("ready_fishing"); key('a'); key('b'); shot("fish_cast");
+  { auto& f = a.solo_.fishing; key('b'); f.tugs = 1; f.tug[0] = now + 600; f.biteAt = now + 1500; wait(700); shot("fish_nibble"); wait(900); shot("fish_bite"); key('b'); f.fish = 4; a.newFish = true; wait(700); shot("fish_caught"); f.fish = solo::BOOT; a.newFish = false; shot("fish_boot"); }
+  game(7); { auto& q = a.solo_.pancakes; auto drop = [&](float off) { for (int i = 0; i < 900 && !(q.x - q.left[0] > off - 2 && q.x - q.left[0] < off + 2); i++) { now += 10; a.update(Keys(), now); } Keys b; b.b = true; now += 10; a.update(b, now); }; drop(5); drop(0); drop(-6); wait(200); shot("pancakes_chip"); wait(400); drop(0); wait(150); shot("pancakes_perfect"); for (int i = 0; i < 6; i++) drop(i % 3 - 1); wait(700); shot("pancakes_won"); }
+  game(8); { auto& q = a.solo_.pairs; shot("pairs_start"); for (int i = 0; i < 2; i++) { int j = 1; while (q.card[j] != q.card[0]) j++; if (!i) q.open = 1 | 1 << j, q.found = 1; } q.row = 0; q.col = 1; if (q.open & 2) q.col = 2; key('b'); shot("pairs_one"); a.level = 2; a.startGame(8); q.open = 0; key('b'); key('c'); key('a'); key('b'); wait(200); shot("pairs_16"); wait(1500); key('c', 3); shot("pairs_exit"); }
+  a.mode = App::MAIN; a.game = 6; a.level = 0; w.stars = 0; a.finish(true); wait(2200); shot("new_star"); a.mode = App::MAIN; w.fish = 0x2B; place(6); shot("fish_book"); key('a', 2); shot("fish_book_unknown"); key('a', 5); shot("fish_book_last"); w.month = 4; w.day = 18; w.coins = 184;
   a.mode = App::MAIN; home(); key('c'); shot("places"); key('b'); w.got[0] = 1; shot("today");
   w.plot[0] = {1, 0, 200, 300}; w.plot[1] = {3, 0, 500, 100}; w.plot[2] = {4, 0, 900, 0}; place(1); shot("garden"); place(2); key('a', 5); shot("shop"); place(3); key('a', 7); shot("wardrobe"); place(4); key('a', 3); shot("rooms");
-  w.seen = 0x35; place(5); shot("album"); key('a'); shot("album_unknown"); w.badges = 0x1057; place(6); shot("badges");
-  w.tree[0] = {critter::FERNLING, 1, 2, 21}; w.tree[1] = {critter::KITTLE, 3, 0, 19}; w.tree[2] = {critter::TUSKER, 0, 1, 15}; w.tree[3] = {critter::LOPPER, 5, 3, 17}; p.hasMate = 1; p.mateForm = critter::SOOTLE; place(7); shot("family"); p.hasMate = 0;
-  place(8); key('b'); shot("focus"); key('b'); place(9); shot("alarm"); place(10); shot("settings");
+  w.seen = 0x35; place(5); shot("album"); key('a'); shot("album_unknown"); w.badges = 0x1057; place(7); shot("badges");
+  w.tree[0] = {critter::FERNLING, 1, 2, 21}; w.tree[1] = {critter::KITTLE, 3, 0, 19}; w.tree[2] = {critter::TUSKER, 0, 1, 15}; w.tree[3] = {critter::LOPPER, 5, 3, 17}; p.hasMate = 1; p.mateForm = critter::SOOTLE; place(8); shot("family"); p.hasMate = 0;
+  place(9); key('b'); shot("focus"); key('b'); place(10); shot("alarm"); place(11); shot("settings");
   a.hasNet = true; key('a', 5); shot("settings_wifi"); key('b'); shot("wifi_off"); a.net = App::N_LOOKING; shot("wifi_looking"); a.net = App::N_PAGE; strcpy(a.pageName, "PocketPet-3F7A"); strcpy(a.pagePass, "k7mwq2xhtz"); shot("wifi_phone");
   a.net = App::N_JOINING; a.netSaved = true; strcpy(a.netName, "Our home"); shot("wifi_joining"); a.net = App::N_SET; shot("wifi_set"); a.net = App::N_FAR; shot("wifi_far"); a.net = App::N_REFUSED; shot("wifi_refused"); a.net = App::N_SILENT; shot("wifi_silent"); a.net = App::N_IDLE; shot("wifi_on"); key('a'); shot("wifi_forget"); key('c'); key('c');
   a.net = App::N_JOINING; home(); shot("wifi_at_power_up"); a.net = App::N_IDLE; a.hasNet = a.netSaved = false;

@@ -25,6 +25,9 @@ PAGE uint32_t* frame(int ms) {
 }
 PAGE const char* screen() {
   if (app.mode == App::MAIN) { if (app.core.p.stage == pet::S_EGG) return "EGG"; switch (app.core.call()) { case pet::HUNGRY: return "HUNGRY"; case pet::BORED: return "BORED"; case pet::ILL: return "ILL"; case pet::LIGHT: return "LIGHT"; case pet::FUSS: return "FUSS"; default: return app.core.p.asleep ? "ASLEEP" : "MAIN"; } }
+  if (app.mode == App::GAMES) return "GAMES";
+  if (app.mode == App::READY) return "READY";
+  if (app.mode >= App::GUESS && app.mode <= App::PAIRS) return solo::CARD[app.mode - App::GUESS].name;
   return app.mode == App::VISIT ? "VISIT" : app.mode == App::LEFT_HOME ? "LEFT_HOME" : app.mode == App::SET_CLOCK || app.mode == App::SET_DATE ? "CLOCK" : "OTHER";
 }
 PAGE const char* petName() { return critter::name(app.core.p.form); }

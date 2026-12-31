@@ -223,6 +223,7 @@ PAGE const char* screen() {
   switch (app.mode) {
     case App::HOME: return "HOME"; case App::SCOUT: return "SCOUT"; case App::NETS: return "NETS"; case App::GUARD: return "GUARD"; case App::CONSENT: return "CONSENT"; case App::LAB: return "LAB"; case App::REPORT: return "REPORT";
     case App::PORTAL: return "PORTAL"; case App::VISIT: return "VISIT"; case App::ALERT: return "ALERT"; case App::MENU: return "MENU"; case App::TAGS: return "TAGS"; case App::METER: return "METER"; case App::FIND: return "FIND";
+    case App::LOGS: return "LOGS"; case App::LOCK: return "LOCK"; case App::WALL_END: return "GAME_END";
 #ifdef FIX_IT_PAGE
     case App::WEB: return "WEB";
 #endif

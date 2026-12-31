@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     for (long i = 0; i < STEPS; i++) {
       now += a.fast() ? 30 : 500; Keys k; int r = rand() % 14; k.a = r == 0 || r > 9; k.b = r == 1 || r == 2; k.c = r == 3 && (run & 2 || rand() % 3 == 0);
       while ((int32_t)(now - nextMin) >= 0) { nextMin += 60000; for (int q = run % 3 ? 5 : 60; q--;) a.minute(); }
-      a.update(k, now); modes[a.mode]++; if (a.mode != last) { last = a.mode; since = i; } if (i - since > 20000) { stuck++; since = i; }
+      a.update(k, now); int charge = a.batteryPct; modes[a.mode]++; if (a.mode != last) { last = a.mode; since = i; } if (i - since > 20000) { stuck++; since = i; }
       if (i % 300 == 0 && a.mode == App::MAIN && a.core.alive()) { pet::Pet& p = a.core.p; if (p.stage != pet::S_ADULT) { p.stage = pet::S_ADULT; p.form = critter::FIRST_ADULT + rand() % 8; p.age = 5 * 1440; } p.tCourt = 9999; if (rand() & 1) { critter::Partner m; m.kind = rand() & 1; m.form = m.kind ? critter::ORACLE : critter::KITTLE; a.core.court(m); a.mode = App::FAMILY; } else { a.mode = App::CODE; } }   // rare screens
       if (i % 12 == 0 || modes[a.mode] < 40) {
         a.batteryPct = i % 101; a.lowBattery = i & 64; pet::Pet p = a.core.p; world::World w = a.home.w; int m = a.mode, t = a.tune;
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
       else if (a.wish == App::W_FORGET) { CHECK(a.netSaved); a.wish = App::W_NONE; a.netSaved = false; a.net = App::N_IDLE; }
       else if (a.wish == App::W_TIME) { CHECK(a.hasNet && a.netSaved); a.wish = App::W_NONE; a.net = App::N_JOINING; asked++; }
       // Updates over WiFi: the same, with every ending. Only a press may install, and never on a low battery.
-      else if (a.wish == App::W_LOOK || a.wish == App::W_INSTALL) { CHECK(a.up.can && a.netSaved && a.up.busy()); if (a.wish == App::W_INSTALL) { installs++; CHECK(a.up.offer.size == 7); CHECK(a.batteryPct < 0 || a.batteryPct >= update::ENOUGH); } getting = a.wish == App::W_INSTALL; a.wish = App::W_NONE; a.net = App::N_JOINING; joinFor = true; looks++; }
+      else if (a.wish == App::W_LOOK || a.wish == App::W_INSTALL) { CHECK(a.up.can && a.netSaved && a.up.busy()); if (a.wish == App::W_INSTALL) { installs++; CHECK(a.up.offer.size == 7); CHECK(charge < 0 || charge >= update::ENOUGH); } getting = a.wish == App::W_INSTALL; a.wish = App::W_NONE; a.net = App::N_JOINING; joinFor = true; looks++; }
       else if (joinFor && a.upStop) { joinFor = false; a.net = App::N_IDLE; a.up.state = update::IDLE; stops++; }
       else if (joinFor && a.net == App::N_JOINING) { if (rand() % 4) { a.net = App::N_UPDATING; a.up.state = getting ? update::LOADING : update::ASKING; } else { a.net = App::N_IDLE; a.up.state = update::NO_JOIN; joinFor = false; } }
       else if (joinFor) { a.up.percent = rand() % 101; if (rand() % 6 == 0) { static const update::State E[2][4] = {{update::READY, update::READY, update::NEWEST, update::NO_ANSWER}, {update::DAMAGED, update::CUT_OFF, update::DAMAGED, update::CUT_OFF}}; a.up.state = E[getting][rand() % 4]; a.up.offer.size = 7; strcpy(a.up.offer.version, "v0.4.0-beta.12"); a.net = App::N_IDLE; joinFor = false; } }

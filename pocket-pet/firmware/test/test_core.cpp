@@ -8,6 +8,7 @@ using namespace pet;
 static long checks = 0, bad = 0;
 #define CHECK(x) do { checks++; if (!(x)) { bad++; if (bad < 20) printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
 
+#include "test_games.h"
 static void sane(const Pet& p) {
   CHECK(p.hunger <= 4 && p.happy <= 4 && p.manners <= 4 && p.poop <= 4);
   CHECK(p.clock < 1440); CHECK(p.weight >= 1 && p.weight < 20000); CHECK(p.form < critter::FORM_COUNT); CHECK(p.stage <= S_ADULT);
@@ -77,7 +78,7 @@ int main() {
         while (c.p.sick && c.canAct()) c.medicine();
         while (c.p.hunger < 4 && c.meal() == OK) {}
         c.clean(); if (c.p.fuss) c.teach();
-        if (c.canPlay() == OK && (c.p.happy < 3 || (hour >= 18 && taste == 3))) k.played(k.rnd(world::GAME_COUNT), k.rnd(3) > 0);
+        if (c.canPlay() == OK && (c.p.happy < 3 || (hour >= 18 && taste == 3))) { int g = k.rnd(world::GAME_COUNT); k.played(g, k.rnd(3) > 0, k.rnd(k.levels(g))); if (g == solo::FISHING) k.caught(solo::Fishing::pick(k.levels(g) - 1, hour, [&](uint32_t n) { return k.rnd(n); })); }
         if (c.canAct()) { k.walked(taste == 0 ? 600 : 200); for (int i = 0; i < world::PLOTS; i++) { k.harvest(i); if (!k.w.plot[i].crop && (taste == 1 || hour == 9)) { int s = k.rnd(world::CROP_COUNT); if (!k.w.seeds[s]) k.buySeed(s); k.plant(i, s); } k.water(i); } int f = k.rnd(world::FOOD_COUNT); if (k.w.pantry[f]) k.feed(f); }
         if (hour == 10 || hour == 14) k.focusLeft = 25;
         if (c.canCourt() && k.rnd(50) == 0) { { critter::Partner m; m.kind = k.rnd(4) == 0; m.form = m.kind ? critter::SENTRY : critter::KITTLE; m.g = c.wild(); c.court(m); }; k.badge(world::B_EGG2); }
@@ -104,6 +105,8 @@ int main() {
       App b; b.core.p = a.core.p; b.home.w = old; b.begin(true, true, 1); CHECK(walk(b.home.w) == paid); for (int i = 0; i < 3; i++) if (i != at || paid) CHECK(b.home.w.task[i] == old.task[i] && b.home.w.got[i] == 1); else CHECK(b.home.w.got[i] == 0);
       a.restore(a.core.p, old); CHECK(walk(a.home.w) == paid);
       App c; c.hasSteps = true; c.core.p = a.core.p; c.home.w = old; c.begin(true, true, 1); CHECK(walk(c.home.w) == 1); } }
+
+  testGames();
 
   // A child mashing buttons for weeks: nothing may crash, stick, or go out of range.
   srand(1); Canvas cv; const int MODES = App::LEFT_HOME + 1; long modes[MODES] = {0}, stuck = 0;
@@ -151,7 +154,7 @@ int main() {
     b.update(B, t += 100); CHECK(b.mode == App::MAIN); b.update(C, t += 100);                         // B is back to its normal job
     boot(b); b.update(A, t += 100); CHECK(!b.canFixTime()); b.update(C, t += 100); CHECK(b.canFixTime()); b.update(none, App::FIX_TIME_MS + 1); CHECK(!b.canFixTime());
     // Settings still changes one of them, and an unchanged date is not a new day.
-    b.home.w.streak = 5; b.mode = App::PLACES; for (int i = 0; i < 10; i++) b.update(A, t += 100); b.update(B, t += 100); CHECK(b.mode == App::SETTINGS); b.update(A, t += 100); b.update(B, t += 100); CHECK(b.mode == App::SET_DATE); b.update(C, t += 100); CHECK(b.home.w.streak == 5);
+    b.home.w.streak = 5; b.mode = App::PLACES; for (int i = 0; i < 11; i++) b.update(A, t += 100); b.update(B, t += 100); CHECK(b.mode == App::SETTINGS); b.update(A, t += 100); b.update(B, t += 100); CHECK(b.mode == App::SET_DATE); b.update(C, t += 100); CHECK(b.home.w.streak == 5);
     // Empty battery for two days, then charged: the clock moved on, the pet did not.
     Pet q = b.core.p; uint32_t d = b.home.date(); b.stoodStill(2 * 1440 + 30); CHECK(b.core.p.clock == (q.clock + 30) % 1440 && b.core.p.age == q.age && b.core.p.hunger == q.hunger && b.home.date() > d);
     // A backup brings the pet back but not its old clock.

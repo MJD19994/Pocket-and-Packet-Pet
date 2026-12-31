@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "pet_core.h"
+#include "solo_games.h"
 
 namespace world {
 
@@ -30,13 +31,13 @@ static const Wear HATS[critter::HAT_COUNT] = {{"Nothing", 0}, {"Bow", 40}, {"Par
 enum Room : uint8_t { PLAIN, WINDOW, BOOKS, BEACH, FOREST, SPACE, ROOMS };
 static const Wear ROOM[ROOMS] = {{"Plain", 0}, {"Window", 60}, {"Bookshelf", 90}, {"Beach", 150}, {"Forest", 150}, {"Space", 300}};
 
-enum Badge : uint8_t { B_HATCH, B_ADULT, B_FAREWELL, B_FAMILY5, B_WALK5K, B_WALK100K, B_FRIEND, B_FRIENDS10, B_EGG2, B_HARVEST, B_MELON, B_FOCUS10, B_RICH, B_GAMES50, B_ALLGAMES, B_ALBUM4, B_ALBUM8, B_STARRY, B_HATS5, B_STREAK7, B_HYBRID, BADGES };
-static const char* const BADGE[BADGES] = {"First egg", "All grown up", "Bon voyage", "Five generations", "5,000 step day", "100,000 steps", "First friend", "Ten visits", "Egg for two", "Green fingers", "Star farmer", "Ten focus hours", "500 coins", "Fifty games", "Won every game", "Four adults met", "All eight adults", "A starry one", "Five hats", "Seven day streak", "A whole new kind"};
+enum Badge : uint8_t { B_HATCH, B_ADULT, B_FAREWELL, B_FAMILY5, B_WALK5K, B_WALK100K, B_FRIEND, B_FRIENDS10, B_EGG2, B_HARVEST, B_MELON, B_FOCUS10, B_RICH, B_GAMES50, B_ALLGAMES, B_ALBUM4, B_ALBUM8, B_STARRY, B_HATS5, B_STREAK7, B_HYBRID, B_FISH = 23, B_STARS, BADGES };   // 21 and 22 are for friends
+static const char* const BADGE[BADGES] = {"First egg", "All grown up", "Bon voyage", "Five generations", "5,000 step day", "100,000 steps", "First friend", "Ten visits", "Egg for two", "Green fingers", "Star farmer", "Ten focus hours", "500 coins", "Fifty games", "Won every game", "Four adults met", "All eight adults", "A starry one", "Five hats", "Seven day streak", "A whole new kind", "Friends", "Friends", "Every fish", "Every star"};
 
 enum Task : uint8_t { T_WALK, T_GAMES, T_WIN, T_WATER, T_HARVEST, T_FAV, T_FOCUS, T_CLEAN, TASKS };
 struct TaskInfo { const char* text; uint8_t goal, pay; };
 static const TaskInfo TASK[TASKS] = {{"Walk 2,000 steps", 20, 12}, {"Play 3 games", 3, 8}, {"Win 2 games", 2, 10}, {"Water 3 plots", 3, 8}, {"Harvest a crop", 1, 10}, {"Find its favourite food", 1, 10}, {"One focus session", 1, 12}, {"Clean up twice", 2, 6}};
-constexpr int GAME_COUNT = 6;
+constexpr int GAME_COUNT = solo::GAMES;
 
 struct Plot { uint8_t crop; uint8_t pad; uint16_t grown, water; };          // crop 0 = empty, else CROPS index + 1
 struct Ancestor { uint8_t form, days, hasMate, mateKind, mateForm, spare[3]; critter::Genes g, mate; };      // days 0 = nobody
@@ -49,8 +50,9 @@ struct World {
   Plot plot[PLOTS];
   uint8_t task[3], got[3], paid[3], dayDone, birthM, birthD, spare; uint16_t hopBest;
   uint32_t badges, steps, stepsAll; uint16_t stepCoins, focusMin, games, wonMask, visits, setupLeft;    // setupLeft: 1 until the clock and date have been set for the first time
-  uint32_t rng, seen; Ancestor tree[6]; uint8_t spare2[32]; uint32_t sum;   // seen: one bit for each adult in the album
+  uint32_t rng, seen; Ancestor tree[6]; uint32_t stars; uint16_t pancakeBest, fish; uint8_t spare2[24]; uint32_t sum;   // seen: one bit for each adult in the album. stars: two bits a game. fish: one bit a kind
 };
+static_assert(offsetof(World, sum) - offsetof(World, stars) == 32, "the size of a save stays the same: backups go by it");
 constexpr uint32_t MAGIC = 0x50574F31;
 using pet::checksum;
 inline int monthDays(int y, int m) { static const uint8_t D[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}; return m < 1 || m > 12 ? 30 : m == 2 && y % 4 == 0 && (y % 100 || y % 400 == 0) ? 29 : D[m - 1]; }
@@ -164,8 +166,17 @@ class Keeper {
     p = Plot(); core->practise(pet::GREEN, 2); did(T_HARVEST); badge(B_HARVEST); if (c == 3) badge(B_MELON); return n;
   }
   // ---- games ----
-  int played(int game, bool won) {                                         // returns the coins won
-    int c = won ? 6 : 2; earn(c); if (w.games < 60000) w.games++; if (won) w.wonMask |= 1 << game;
+  int stars(int game) const { return w.stars >> game * 2 & 3; }
+  int levels(int game) const { int n = stars(game) + 1; return n > solo::LEVELS ? solo::LEVELS : n; }      // how many of them are open
+  // Games won before there were levels: that was level 1.
+  void oldWins() { for (int g = 0; g < GAME_COUNT; g++) if (w.wonMask >> g & 1 && !stars(g)) w.stars |= 1u << g * 2; }
+  bool caught(int fish) {                                                  // true for a new one
+    if (fish >= solo::FISH || w.fish >> fish & 1) return false;
+    w.fish |= 1 << fish; if (w.fish == (1 << solo::FISH) - 1) badge(B_FISH); return true;
+  }
+  int played(int game, bool won, int level = 0) {                          // returns the coins won
+    int c = won ? 6 + level * 2 : 2; earn(c); if (w.games < 60000) w.games++; if (won) w.wonMask |= 1 << game;
+    if (won && stars(game) <= level) { w.stars = (w.stars & ~(3u << game * 2)) | (uint32_t)(level + 1) << game * 2; if (w.stars == (1u << GAME_COUNT * 2) - 1) badge(B_STARS); }
     core->played(won); core->upLate(); did(T_GAMES); if (won) did(T_WIN);
     if (w.games >= 50) badge(B_GAMES50);
     if (w.wonMask == (1 << GAME_COUNT) - 1) badge(B_ALLGAMES);

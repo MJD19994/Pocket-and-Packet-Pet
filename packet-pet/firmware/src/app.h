@@ -9,6 +9,7 @@
 #include "air.h"
 #include "backup.h"
 #include "dojo.h"
+#include "hunt.h"
 #include "egg_code.h"
 #include "findings.h"
 #include "kit.h"
@@ -56,7 +57,7 @@ struct Gear {
 class App {
  public:
   static constexpr int W = 320, H = 170;
-  enum Mode : uint8_t { HOME, SCOUT, NETS, GUARD, CONSENT, LAB, REPORT, DOJO, STATS, SETTINGS, PORTAL, VISIT, MET, ALERT, MENU, TAGS, METER, FIND, DEVICES, LOG, PASS, DAILY_END, BITS, WALL, WALL_END, QUESTS, BADGES, LOCKER, THEMES, FORK, NEWS, WEB, CODE, TYPING, UPDATE, MODES };
+  enum Mode : uint8_t { HOME, SCOUT, NETS, GUARD, CONSENT, LAB, REPORT, DOJO, STATS, SETTINGS, PORTAL, VISIT, MET, ALERT, MENU, TAGS, METER, FIND, DEVICES, LOG, PASS, DAILY_END, BITS, WALL, WALL_END, LOGS, LOCK, QUESTS, BADGES, LOCKER, THEMES, FORK, NEWS, WEB, CODE, TYPING, UPDATE, MODES };
   enum Tune : uint8_t { T_NONE, T_CLICK, T_OK, T_NO, T_ALARM, T_WIN, T_GROW, T_TICK };
   packet::Core core; air::Watch watch; tags::Tracker tracker; kit::Locker locker; kit::Register devices; findings::Book book; findings::Daily pick; kit::Untold untold{};
   Mode mode = HOME; Tune tune = T_NONE; bool dirty = false; int battery = -1; bool charging = false;
@@ -66,7 +67,7 @@ class App {
   static bool ownsRadio(Mode m) { return m == SCOUT || m == NETS || m == TAGS || m == METER || m == FIND || m == WEB || m == UPDATE || m == LAB || m == PORTAL || m == VISIT || m == MET; }
   bool onDuty() const { return guarding && !ownsRadio(mode == ALERT ? from : mode); }
   bool radio() const { return onDuty() || mode == SCOUT || mode == NETS || mode == TAGS || mode == METER || mode == FIND || mode == WEB; }
-  bool busy() const { return radio() || mode == LAB || mode == PORTAL || (mode == UPDATE && gear->update().busy()) || mode == VISIT || mode == ALERT || mode == WALL || mode == BITS; }
+  bool busy() const { return radio() || mode == LAB || mode == PORTAL || (mode == UPDATE && gear->update().busy()) || mode == VISIT || mode == ALERT || mode == WALL || mode == BITS || mode == LOGS || mode == LOCK; }
 
   void minutes(uint32_t n) {
     core.minutes(n);
@@ -204,9 +205,11 @@ class App {
       case DAILY_END: if (k.any() && now - t0 > 700) menu(DOJO_M); break;
       case BITS: bitKeys(k); break;
       case WALL: wall(k); break;
+      case LOGS: logKeys(k); break;
+      case LOCK: lockKeys(k); break;
       case WALL_END: if (k.any() && now - t0 > 900) menu(DOJO_M); break;
       case STATS: case QUESTS: if (k.any()) menu(ME_M); break;
-      case BADGES: if (k.a || k.b) row = (row + 1) % 3; if (k.c) menu(ME_M); break;
+      case BADGES: if (k.a || k.b) row = (row + 1) % ((kit::BADGES + 5) / 6); if (k.c) menu(ME_M); break;
       case LOCKER: case THEMES: {
         bool hats = mode == LOCKER; int n = hats ? (int)critter::HAT_COUNT : kit::THEMES; if (k.a) row = (row + 1) % n;
         if (k.b) { const kit::Ware& w = hats ? kit::HATS[row] : kit::THEME[row]; if (locker.buy(hats ? locker.k.hats : locker.k.themes, row, w.price)) { (hats ? locker.k.hat : locker.k.theme) = row; tune = T_OK; dirty = true; } else tune = T_NO; }
@@ -262,7 +265,7 @@ class App {
           else if (watch.alert != air::NEW_DEVICE) watch.addTrust(watch.alertNet.bssid);
           gear->saveTrust(); watch.clearAlert(); mode = from; tune = T_OK;
         } else if (k.any()) { watch.clearAlert(); mode = from; }
-        if (mode == WALL) pktAt = now;                      // the game waited
+        if (mode == WALL || mode == LOGS) pktAt = now;                      // the game waited
         break;
       case MODES: break;
     }
@@ -293,9 +296,9 @@ class App {
  private:
   enum MenuId : uint8_t { DOJO_M, TOOLS_M, ME_M, VISIT_M };
   struct Entry { const char* name; const char* note; Mode m; };
-  static constexpr int MENU_N[4] = {4, 7, 7, 3};
+  static constexpr int MENU_N[4] = {6, 7, 7, 3};
   static constexpr Entry MENUS[4][7] = {
-    {{"Practice", "endless questions", DOJO}, {"Daily ten", "once a day, for bits", DAILY_END}, {"Bit trainer", "build the number", BITS}, {"Firewall", "let it in or not?", WALL}},
+    {{"Practice", "endless questions", DOJO}, {"Daily ten", "once a day, for bits", DAILY_END}, {"Bit trainer", "build the number", BITS}, {"Firewall", "let it in or not?", WALL}, {"Log hunt", "which line is trouble?", LOGS}, {"Crack the lock", "a PIN that talks too much", LOCK}},
     {{"Tag watch", "is a tracker with me?", TAGS}, {"Channel meter", "which one is quiet?", METER}, {"My devices", "who is on my WiFi", DEVICES}, {"Alert log", "what I noticed", LOG}, {"Passphrase", "72 random bits", PASS}, {"Find a signal", "pick one, walk to it", NETS}, {"Fix-it page", "findings, on my phone", WEB}},
     {{"Stats", "how am I doing", STATS}, {"Quests", "three a day", QUESTS}, {"Badges", "what I achieved", BADGES}, {"Hats", "spend my bits", LOCKER}, {"Themes", "new colours", THEMES}, {"Fork", "a new parcel, same family", FORK}, {"Settings", "WiFi, sound, light", SETTINGS}},
     {{"Say hello", "hold two pets close", VISIT}, {"Merge", "two adults, one parcel", MET}, {"Egg code", "with a friend far away", CODE}}};
@@ -309,6 +312,7 @@ class App {
   uint8_t target[6] = {0}; bool seekTag = false, fresh = false; char seekName[34] = ""; int level = -100, best = -100;    // signal finder
   char pass[32] = ""; int want = 0, bits = 0, cursor = 0, solved = 0; uint32_t rightAt = 0; bool wrong = false;                         // passphrase, bit trainer
   int pkt = 0, score = 0, lives = 0, verdict = 0, wage = 0; uint32_t pktAt = 0; const char* lesson = "";              // Firewall
+  bool hunting = false; hunt::Page page{{}, 0, "", -1}; hunt::Lock lock{};                                             // Log hunt, Crack the lock
 
   void say(const char* s, bool good = true) { glad = good; strncpy(speech, s, sizeof speech - 1); speech[sizeof speech - 1] = 0; saidAt = now_; }
   void home() { mode = HOME; row = 0; sure = armed = false; rest(); }
@@ -333,7 +337,9 @@ class App {
       case DOJO: daily = -1; mode = m; ask(); break;
       case DAILY_END: if (locker.k.dailyDone) { row = 1; tune = T_NO; say("done today, back tomorrow", false); } else { daily = 0; dailyRight = 0; mode = DOJO; ask(); } break;
       case BITS: mode = m; solved = 0; newNumber(); break;
-      case WALL: mode = m; score = 0; lives = 3; verdict = 0; nextPacket(); break;
+      case WALL: mode = m; score = 0; lives = 3; verdict = 0; hunting = false; nextPacket(); break;
+      case LOGS: mode = m; score = 0; lives = 3; hunting = true; nextPage(); break;
+      case LOCK: mode = m; lock.make([this](uint32_t n) { return core.rnd(n); }); break;
       case TAGS: tracker.clear(); mode = m; gear->job(Gear::TAGS); break;
       case METER: mode = m; gear->job(Gear::METER); break;
       case NETS: mode = m; gear->job(Gear::SCOUT); break;
@@ -409,6 +415,32 @@ class App {
     wage = score / 3; locker.earn(wage); core.trained(score > 20 ? 10 : score / 2); if (score > locker.k.wallBest) locker.k.wallBest = score;
     locker.did(kit::Q_WALL, score); if (score >= 20) locker.badge(kit::B_WALL20); if (score >= 50) locker.badge(kit::B_WALL50);
     mode = WALL_END; t0 = now_; tune = T_WIN; dirty = true;
+  }
+
+  // ---- Log hunt: A goes down, B points at a line. Three mistakes and it is over ----
+  void nextPage() { hunt::make(page, [this](uint32_t n) { return core.rnd(n); }); row = 0; pktAt = now_; verdict = 0; }
+  void logKeys(const Keys& k) {
+    if (verdict) { if (now_ - pktAt < (verdict > 0 ? 700u : 900u) || (verdict < 0 && !k.any() && now_ - pktAt < 9000)) return; if (lives <= 0) { logsOver(); return; } nextPage(); return; }
+    if (k.c) { if (score) logsOver(); else { menu(DOJO_M); row = 4; } return; }
+    if (k.a) { row = (row + 1) % hunt::LINES; tune = T_CLICK; }
+    bool late = now_ - pktAt > hunt::patience(score); if (!k.b && !late) return;
+    pktAt = now_; if (!late && row == page.bad) { score++; verdict = 1; tune = T_OK; locker.did(kit::Q_ANSWERS); } else { lives--; verdict = -1; tune = T_NO; }
+  }
+  void logsOver() {
+    wage = score / 2; locker.earn(wage); core.trained(score > 10 ? 10 : score); if (score > core.p.logBest) core.p.logBest = score > 255 ? 255 : score;
+    if (score >= 20) locker.badge(kit::B_LOG20);
+    mode = WALL_END; t0 = now_; tune = T_WIN; dirty = true;
+  }
+  // ---- Crack the lock: A turns the digit, B goes on to the next one, C goes back ----
+  void lockKeys(const Keys& k) {
+    if (lock.over()) { if (k.any() && now_ - t0 > 900) { menu(DOJO_M); row = 5; } return; }
+    if (k.a) { lock.turn(); tune = T_CLICK; }
+    if (k.c) { if (lock.at) lock.at--; else { menu(DOJO_M); row = 5; } return; }
+    if (!k.b) return;
+    tune = T_CLICK; if (!lock.next()) return;
+    tune = T_TICK; if (!lock.over()) return;
+    t0 = now_; dirty = true; core.trained(lock.open ? 6 : 2); tune = lock.open ? T_WIN : T_NO; wage = lock.open ? 10 - lock.tries : 1; locker.earn(wage); lesson = hunt::LESSON[core.rnd(4)];
+    if (lock.open) { if (!core.p.lockBest || lock.tries < core.p.lockBest) core.p.lockBest = lock.tries; if (lock.tries <= 5) locker.badge(kit::B_LOCK5); }
   }
 
   critter::Mood mood() const {

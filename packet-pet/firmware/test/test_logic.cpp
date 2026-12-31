@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include "hunt.h"
 #include "air.h"
 #include "backup.h"
 #include "dojo.h"
@@ -173,5 +174,16 @@ int main() {
   // The page has advice for every port and every alert, and loads nothing from elsewhere
   { std::string page = findings::PAGE; char t[16]; size_t fix = page.find("const FIX"), al = page.find("const ALERT"); for (auto& s : lab::SERVICES) { snprintf(t, sizeof t, "\n%u: {", s.port); CHECK(page.find(t, fix) < al); } for (int i = 1; i < ALERTS; i++) { snprintf(t, sizeof t, "\n%d: [", i); CHECK(page.find(t, al) != std::string::npos); } CHECK(page.find("https://") == std::string::npos && page.find("innerHTML") == std::string::npos); }
   { lab::Report r; r.hosts = 2; r.h[0] = {1, 1 << 7 | 1 << 1}; r.h[1] = {2, 1 << 3}; r.h[0].fine = 1 << 7; uint32_t ip; int s; bool ok = false; CHECK(r.grade() == 'A' && r.findings() == 3 && r.finding(0, ip, s, &ok) && s == 3 && !ok && r.finding(2, ip, s, &ok) && s == 7 && ok && !r.finding(3, ip, s)); }
+  { // Log hunt: four different lines that fit the screen, in order of time, and never the same trouble twice running.
+    uint32_t r = 9; auto rnd = [&](uint32_t n) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return r % n; }; static hunt::Page p{{}, 0, "", -1}; long hit[hunt::NBAD] = {0}, at[4] = {0};
+    for (int i = 0; i < 100000; i++) { int was = p.last; hunt::make(p, rnd); CHECK(p.last != was); hit[p.last]++; at[p.bad]++; for (int a = 0; a < 4; a++) { CHECK(strlen(p.line[a]) < 55 && p.line[a][2] == ':'); for (int b = 0; b < a; b++) { CHECK(strcmp(p.line[a] + 6, p.line[b] + 6)); CHECK(strncmp(p.line[a], p.line[b], 5) > 0); } } }
+    for (long h : hit) CHECK(h > 3000); for (long h : at) CHECK(h > 23000); for (auto& t : hunt::BAD) CHECK(strlen(t.why) < 48); CHECK(hunt::patience(0) == 22000 && hunt::patience(99) == 9000); }
+  { // The lock: its lights are right, and a player who only tries what still fits opens it nearly always.
+    uint8_t a, b; auto judge = [&](const char* pin, const char* g) { uint8_t p[4], q[4]; for (int i = 0; i < 4; i++) { p[i] = pin[i] - '0'; q[i] = g[i] - '0'; } hunt::Lock::judge(p, q, a, b); return a * 10 + b; };
+    CHECK(judge("1234", "1234") == 40 && judge("1234", "4321") == 4 && judge("1122", "2211") == 4 && judge("1123", "1111") == 20 && judge("1234", "5566") == 0 && judge("1213", "1121") == 12 && judge("6165", "6656") == 12);
+    uint32_t r = 77; auto rnd = [&](uint32_t n) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return r % n; }; int opened = 0, tries = 0;
+    for (int run = 0; run < 2000; run++) { hunt::Lock l; l.make(rnd); while (!l.over()) { uint8_t g[4]; int from = rnd(1296); for (int n = 0; n < 1296; n++) { int v = (from + n) % 1296; for (uint8_t& d : g) { d = 1 + v % 6; v /= 6; } bool fits = true; for (int t = 0; t < l.tries; t++) { hunt::Lock::judge(g, l.tried[t], a, b); fits &= a == l.placed[t] && b == l.loose[t]; } if (fits) break; } int done = l.tries; for (int i = 0; i < 4; i++) { while (l.now[i] != g[i]) l.turn(); CHECK(l.next() == (i == 3)); } CHECK(l.tries == done + 1); } opened += l.open; tries += l.tries; }
+    printf("crack the lock: opened %.1f%%, %.1f tries\n", opened / 20.0, tries / 2000.0); CHECK(opened > 1900); }
+  { packet::Core c; c.fresh(3); c.p.logBest = 12; c.p.lockBest = 4; c.fork(9); CHECK(c.p.logBest == 12 && c.p.lockBest == 4); c.fresh(5); CHECK(c.p.logBest == 12); packet::Core n; n.fresh(1); CHECK(!n.p.logBest && !n.p.lockBest); }
   printf("%ld checks, %ld failed\n", checks, bad); return bad != 0;
 }

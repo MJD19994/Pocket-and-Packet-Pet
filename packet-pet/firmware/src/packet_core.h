@@ -21,7 +21,7 @@ struct Pet {
   uint16_t generation, friends, tEmpty, tFuel, tMood, tBudget, tVisit, tLab, streak, bestStreak;
   uint32_t age, xp[3], nets, answers, labs, alerts, rng;
   critter::Genes g, mate;                                    // what it looks like, and the pet it has merged with
-  uint8_t hasMate, mateKind, mateForm, parentA, parentB, parentKind, spare[14];
+  uint8_t hasMate, mateKind, mateForm, parentA, parentB, parentKind, logBest, lockBest, spare[12];     // best at Log hunt, and the fewest tries at the lock (0 = never opened)
   uint32_t sum;
 };
 // The save of v0.3 and before. Such a pet carries on: only the layout changes.
@@ -46,9 +46,9 @@ class Core {
  public:
   Pet p{};
   void fresh(uint32_t seed) {
-    uint16_t gen = p.magic == MAGIC ? p.generation + 1 : 1;
+    bool had = p.magic == MAGIC; uint16_t gen = had ? p.generation + 1 : 1; uint8_t logs = had ? p.logBest : 0, lock = had ? p.lockBest : 0;
     memset(&p, 0, sizeof p); p.magic = MAGIC; p.version = 3; p.form = critter::PARCEL; p.fuel = 60; p.mood = 70; p.sound = 1; p.bright = 160;
-    p.budget = BUDGET_MAX; p.generation = gen; p.rng = seed ? seed : 1; p.tVisit = 60; p.tLab = 360;
+    p.budget = BUDGET_MAX; p.generation = gen; p.rng = seed ? seed : 1; p.tVisit = 60; p.tLab = 360; p.logBest = logs; p.lockBest = lock;
   }
   uint32_t rnd(uint32_t n) { p.rng ^= p.rng << 13; p.rng ^= p.rng >> 17; p.rng ^= p.rng << 5; return p.rng % n; }
   uint32_t total() const { return p.xp[0] + p.xp[1] + p.xp[2]; }

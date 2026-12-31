@@ -12,8 +12,8 @@
 
 namespace kit {
 
-enum Badge : uint8_t { B_BOOT, B_ADULT, B_MASTER, B_FORK, B_NETS100, B_NETS1000, B_GUARD10, B_GRADEA, B_FIXED, B_CAUGHT, B_STREAK10, B_DAILY10, B_BITS, B_WALL20, B_WALL50, B_TAGS, B_FRIEND, B_WEEK, BADGES };
-static const char* const BADGE[BADGES] = {"First boot", "Specialist", "Master class", "Forked", "100 networks", "1,000 networks", "Ten hours on guard", "Checkup grade A", "Fixed a finding", "First alert", "Ten in a row", "Perfect daily ten", "Bit perfect", "Firewall: 20", "Firewall: 50", "Tag spotter", "Made a friend", "Seven day streak"};
+enum Badge : uint8_t { B_BOOT, B_ADULT, B_MASTER, B_FORK, B_NETS100, B_NETS1000, B_GUARD10, B_GRADEA, B_FIXED, B_CAUGHT, B_STREAK10, B_DAILY10, B_BITS, B_WALL20, B_WALL50, B_TAGS, B_FRIEND, B_WEEK, B_LOG20 = 20, B_LOCK5, BADGES };   // 18 and 19 are for friends
+static const char* const BADGE[BADGES] = {"First boot", "Specialist", "Master class", "Forked", "100 networks", "1,000 networks", "Ten hours on guard", "Checkup grade A", "Fixed a finding", "First alert", "Ten in a row", "Perfect daily ten", "Bit perfect", "Firewall: 20", "Firewall: 50", "Tag spotter", "Made a friend", "Seven day streak", "Friends", "Friends", "Log hunt: 20", "Cracked it in five"};
 enum Quest : uint8_t { Q_NETS, Q_GUARD, Q_ANSWERS, Q_CHECKUP, Q_WALL, Q_BITS, Q_TAGS, Q_DAILY, QUESTS };
 struct QuestInfo { const char* text; uint8_t goal, pay; };
 static const QuestInfo QUEST[QUESTS] = {{"Meet 15 new networks", 15, 8}, {"Guard for 30 minutes", 30, 10}, {"10 right answers", 10, 8}, {"Run a checkup", 1, 12}, {"Score 10 in Firewall", 10, 8}, {"Flip 5 numbers", 5, 8}, {"Watch for tags 10 min", 10, 8}, {"Do the daily ten", 1, 8}};

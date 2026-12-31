@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <string>
 #define PET_VERSION "v0.4.0-beta.1"
+#define private public
 #include "app.h"
+#undef private
 struct Pretend : Gear {
   Job j = IDLE; bool wifi = true; int prog = 0; lab::Report r;
   void job(Job x) override { j = x; } Link link() override { return !wifi ? DOWN : j == GUARD || j == LAB || j == WEB ? UP : DOWN; } bool hasWifi() override { return wifi; } int channel() override { return 6; }
@@ -58,6 +60,8 @@ int main(int, char** v) {
   gear.up.can = true; strcpy(gear.up.offer.version, "v0.4.0-beta.2"); gear.up.percent = 42; a.showUpdate();
   for (int i = 0; i <= update::LOW_BATTERY; i++) { gear.up.state = (update::State)i; char n[24]; snprintf(n, sizeof n, "update_%02d", i); shot(n); }
   gear.up.state = update::READY; a.mode = App::SETTINGS; shot("update_settings"); a.mode = App::UPDATE; gear.up.state = update::IDLE; gear.wifi = false; shot("update_no_wifi"); gear.up.can = false; shot("update_usb"); gear.wifi = true; gear.up = update::Status(); a.mode = App::HOME;
+  quiet(); a.guarding = false; sub(3, 4); now += 6000; shot("log_hunt"); for (int i = 0; i < 3; i++) { while (a.row != a.page.bad) key('a'); key('b'); if (!i) shot("log_hunt_right"); now += 900; key('x'); } while (a.row == a.page.bad) key('a'); key('b'); shot("log_hunt_wrong"); now += 1500; key('a'); key('c'); shot("log_hunt_end"); now += 1500; key('b');
+  a.mode = App::HOME; at = 3; shot("dojo_menu_home"); sub(3, 5); { auto& l = a.lock; const uint8_t P[4] = {3, 5, 1, 4}; memcpy(l.pin, P, 4); auto go = [&](const char* g) { for (int i = 0; i < 4; i++) { while (l.now[i] != g[i] - '0') key('a'); key('b'); } }; go("1122"); go("3314"); go("3412"); key('a'); shot("lock"); go("3514"); shot("lock_open"); } now += 1500; key('b'); shot("dojo_menu"); quiet(); a.mode = App::HOME; at = 3;
   srand(4); long seen[App::MODES] = {0}, stuck = 0, since = 0; int last = -1; gear.wifi = true; k.themes = 1;
   for (int i = 0; i < 400000; i++) {
     int r = rand() % 8; gear.prog = rand() % 102; if (rand() % 80 == 0) a.watch.alert = (air::Alert)(1 + rand() % (air::ALERTS - 1)); if (rand() % 9 == 0) a.met(h); if (rand() % 200 == 0) a.newcomer(mc, rand()); if (rand() % 400 == 0) gear.wifi = true; if (rand() % 500 == 0) a.battery = rand() % 101; if (a.onDuty() && gear.j != Gear::GUARD && a.mode != App::ALERT) { printf("on duty without the radio in screen %d\n", a.mode); return 6; } if (!a.guarding && gear.j == Gear::GUARD) { printf("guard kept running\n"); return 7; } if (rand() % 3000 == 0) p.xp[rand() % 3] += 900;
